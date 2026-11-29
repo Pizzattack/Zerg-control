@@ -9,7 +9,7 @@ Place your squad, merge your shooters, destroy supply crates and survive **100 n
 
 | Home | Battle | Arsenal | Rules | Options |
 |---|---|---|---|---|
-| <img src="docs/screens/home.jpg" width="150"> | <img src="docs/screens/battle.jpg" width="150"> | <img src="docs/screens/arsenal.jpg" width="150"> | <img src="docs/screens/rules.jpg" width="150"> | <img src="docs/screens/options.jpg" width="150"> |
+| <img src="docs/screens/home.jpg" width="150"> | <img src="docs/screens/battle.png" width="300"> | <img src="docs/screens/arsenal.jpg" width="150"> | <img src="docs/screens/rules.jpg" width="150"> | <img src="docs/screens/options.jpg" width="150"> |
 
 ## Play
 
