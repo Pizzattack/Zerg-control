@@ -1,0 +1,2586 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Zerg Control</title>
+<meta name="description" content="Zerg Control : un roguelike de défense à 3 couloirs, pensé pour mobile. Placez l'escouade, détruisez les caisses, survivez 100 nuits.">
+<meta name="build" content="v0.23.0">
+<meta name="theme-color" content="#0d0912">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Zerg Control">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta property="og:type" content="website"><meta property="og:title" content="Zerg Control"><meta property="og:description" content="Roguelike de défense à 3 couloirs, 100 nuits, jouable hors ligne sur mobile."><meta property="og:image" content="icons/social-preview.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500&display=swap">
+<style>
+  /* Mise en page : terrain portrait qui s'ajuste, bandeau fin au-dessus, rangée de blasts dessous. Look sombre assumé (jeu). */
+  :root {
+    --bg: #0d0912;
+    --panel: #1a1226;
+    --panel2: #231838;
+    --line: #34244d;
+    --fg: #ece6f8;
+    --dim: #9a8fb3;
+    --go: #b6f23a;
+    --squad: #4fc3ff;
+    --alert: #ff4d5e;
+    --common: #8d82a6;
+    --rare: #4fc3ff;
+    --epic: #ffcf4a;
+    --display: "Chakra Petch", "Trebuchet MS", sans-serif;
+    --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    color-scheme: dark;
+  }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 14px;
+    padding: 0; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px);
+    display: flex; flex-direction: column; gap: 0; box-sizing: border-box; overflow: hidden;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation; overscroll-behavior: none;
+  }
+  * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  button { touch-action: manipulation; }
+  .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; padding: 3px 10px; height: 22px; box-sizing: border-box; flex: none; }
+  .bar h1 { margin: 0; font: 700 12px/1 var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); }
+  .tags { display: flex; gap: 12px; }
+  .tag { font: 600 12px/1 var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .tag.pts { color: var(--go); }
+  #wrap { position: relative; flex: 1; min-height: 0; }
+  #stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+  #stage canvas { display: block; }
+
+  /* rangée de pouvoirs : armes en stock + méga blasts, jauge qui se remplit */
+  .blasts { display: flex; gap: 4px; padding: 4px 6px 6px; flex: none; }
+  .blast {
+    position: relative; overflow: hidden; flex: 1 1 0; min-width: 0; min-height: 54px; padding: 4px 1px; border-radius: 8px; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0;
+    background: var(--panel); color: var(--dim); border: 1px solid var(--line); font-family: var(--display); text-align: center;
+  }
+  .blast > * { position: relative; z-index: 1; }
+  .blast .fill { position: absolute; z-index: 0; left: 0; right: 0; bottom: 0; height: 0; background: #2c3f5c; transition: height 0.12s linear; }
+  .blast.wpn .fill { background: #1d4a4a; }
+  .blast .bg { font-size: 18px; line-height: 1.1; height: 28px; display: flex; align-items: center; }
+  img.ic { width: 28px; height: 28px; object-fit: contain; pointer-events: none; -webkit-user-drag: none; display: block; }
+  img.ic.sm { width: 44px; height: 44px; display: inline-block; vertical-align: middle; margin-right: 10px; }
+  .nHead b { display: flex; align-items: center; }
+  .tag.lang { background: transparent; border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; cursor: pointer; color: var(--dim); font: 600 11px/1 var(--display); }
+  img.ic.cardic { position: absolute; right: 10px; top: 10px; width: 48px; height: 48px; }
+  .card-pick { position: relative; }
+  .blast .bn { font-size: 8px; font-weight: 600; letter-spacing: 0; text-transform: uppercase; white-space: nowrap; }
+  .blast .bs { font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .blast .bk { position: absolute; top: 2px; left: 4px; font-size: 8px; opacity: 0.5; }
+  .blast.wpn { border-color: #3c8f8f; }
+  .blast.ready { color: var(--fg); border-color: var(--go); }
+  .blast.ready .fill { background: #2a3d12; }
+  .blast.ready .bs { color: var(--go); }
+  .blast.active { color: var(--fg); border-color: var(--epic); }
+  .blast.active .fill { background: #4a3d12; }
+  .blast.empty { opacity: 0.38; border-style: dashed; cursor: default; }
+  .blast.none { opacity: 0.15; border-style: dashed; cursor: default; }
+  .buy.on { border-color: var(--go); color: var(--go); }
+  .blast.cool { opacity: 0.85; }
+  .blast.idle { opacity: 0.6; }
+  .blast:focus-visible { outline: 3px solid var(--squad); outline-offset: 2px; }
+
+  /* écrans */
+  #overlay {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(13, 9, 18, 0.82); padding: 10px; box-sizing: border-box; z-index: 2;
+  }
+  #overlay .card {
+    width: 100%; max-width: 400px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    padding: 18px; box-sizing: border-box; min-width: 0; max-height: 100%; overflow-y: auto;
+  }
+  #overlay section { display: none; flex-direction: column; gap: 14px; }
+  #overlay[data-view="menu"] section[data-v="menu"],
+  #overlay[data-view="result"] section[data-v="result"],
+  #overlay[data-view="tree"] section[data-v="tree"] { display: flex; }
+  #overlay h2 { margin: 0; font: 700 25px/1.1 var(--display); letter-spacing: 0.03em; text-transform: uppercase; text-wrap: balance; }
+  #overlay h3 { margin: 0; font: 600 13px/1.2 var(--display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim); }
+  #overlay p { margin: 0; line-height: 1.5; color: var(--dim); }
+  .lead { color: var(--fg) !important; }
+  .eyebrow { font: 600 12px/1 var(--display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--go); }
+  .rules { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
+  .rules li { display: grid; grid-template-columns: 22px 1fr; gap: 10px; line-height: 1.45; color: var(--fg); }
+  .rules i { font: 700 13px/1.5 var(--display); color: var(--squad); font-style: normal; }
+  .stats { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--dim); }
+  .stats b { font: 700 16px var(--display); color: var(--fg); font-variant-numeric: tabular-nums; margin-right: 4px; }
+  .earned { font: 700 16px/1.2 var(--display); color: var(--go) !important; letter-spacing: 0.03em; }
+  .actions { display: flex; flex-direction: column; gap: 8px; }
+  .btn {
+    appearance: none; border: 0; cursor: pointer; border-radius: 8px; padding: 14px 16px; min-height: 48px;
+    font: 700 16px/1 var(--display); letter-spacing: 0.06em; text-transform: uppercase; background: var(--go); color: #10150a;
+  }
+  .btn.alt { background: var(--panel2); color: var(--fg); border: 1px solid var(--line); }
+  .btn.quiet { background: transparent; color: var(--dim); font-size: 13px; min-height: 40px; }
+  .btn:hover { filter: brightness(1.08); }
+  .btn:focus-visible { outline: 3px solid var(--squad); outline-offset: 3px; }
+
+  /* cartes de récompense */
+  .cards { display: grid; gap: 8px; }
+  .card-pick {
+    appearance: none; cursor: pointer; text-align: left; display: grid; gap: 3px; padding: 12px 14px; border-radius: 10px;
+    background: var(--panel2); color: var(--fg); border: 2px solid var(--common); font-family: var(--body); min-height: 64px;
+  }
+  .card-pick[data-rarity="rare"] { border-color: var(--rare); }
+  .card-pick[data-rarity="epic"] { border-color: var(--epic); box-shadow: 0 0 0 1px var(--epic) inset; }
+  .card-pick .rar { font: 600 11px/1 var(--display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--common); }
+  .card-pick[data-rarity="rare"] .rar { color: var(--rare); }
+  .card-pick[data-rarity="epic"] .rar { color: var(--epic); }
+  .card-pick .ct { font: 700 17px/1.2 var(--display); }
+  .card-pick .cs { font-size: 13px; color: var(--dim); line-height: 1.35; }
+  .card-pick.off { opacity: 0.4; }
+  .card-pick.chosen { background: #1f2a10; }
+  .card-pick:focus-visible { outline: 3px solid var(--squad); outline-offset: 2px; }
+  .card-pick:disabled { cursor: default; }
+
+  /* arsenal */
+  .treehead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .treehead .big { font: 700 22px/1 var(--display); color: var(--go); font-variant-numeric: tabular-nums; }
+  .node { display: grid; gap: 6px; padding: 12px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--line); }
+  .nHead { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+  .nHead b { font: 700 15px/1.2 var(--display); }
+  .nHead .lvl { font-size: 12px; color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .meter { height: 6px; border-radius: 3px; background: #120b1b; overflow: hidden; }
+  .meter i { display: block; height: 100%; background: var(--squad); }
+  .nRow { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+  .nRow .eff { color: var(--dim); font-size: 13px; line-height: 1.35; min-width: 0; }
+  .buy {
+    flex: none; appearance: none; border: 1px solid var(--go); background: transparent; color: var(--go); cursor: pointer;
+    border-radius: 8px; padding: 0 12px; min-height: 40px; min-width: 88px; font: 700 14px var(--display); font-variant-numeric: tabular-nums;
+  }
+  .buy:disabled { border-color: var(--line); color: var(--dim); cursor: default; }
+  .buy:not(:disabled):hover { background: #1f2a10; }
+  .buy:focus-visible { outline: 3px solid var(--squad); outline-offset: 2px; }
+  /* arsenal : pleine largeur, grandes icônes */
+  #overlay[data-view="tree"] { padding: 6px; }
+  #overlay[data-view="tree"] .card { max-width: 820px; padding: 14px 12px; }
+  #treeList { display: grid; gap: 8px; grid-template-columns: 1fr; }
+  #treeList .sub, #treeList .hintp { grid-column: 1 / -1; }
+  @media (min-width: 640px) { #treeList { grid-template-columns: 1fr 1fr; } }
+  .node.big { grid-template-columns: 84px 1fr; gap: 6px 12px; align-items: center; padding: 10px; }
+  .node.big .nBody { display: grid; gap: 7px; min-width: 0; }
+  .nIcon { width: 84px; height: 84px; display: flex; align-items: center; justify-content: center; border-radius: 12px; background: #120b1b; border: 1px solid var(--line); font-size: 38px; color: var(--go); }
+  .nIcon img { width: 80px; height: 80px; object-fit: contain; pointer-events: none; -webkit-user-drag: none; }
+  .node.big .nHead b { font-size: 16px; }
+  .node.big .nHead { padding-right: 10px; }
+  .node.big .nHead .lvl { background: rgba(13,9,18,0.9); color: var(--fg); padding: 3px 7px; border-radius: 4px; align-self: center; }
+  .node.big .nRow { padding-right: 20px; }
+
+  /* ===== skin Zerg Control : cadres 9-slice issus des feuilles d'UI ===== */
+  #overlay .card { background: none; border: 18px solid transparent; border-image: var(--u-panel_full) 52 fill / 18px stretch; border-radius: 0; padding: 6px 4px; }
+  #overlay[data-view="tree"] .card { border-width: 16px; border-image-width: 16px; padding: 4px 0; }
+  .btn { background: none; border: 14px solid transparent; border-image: var(--u-btn1_n) 24 fill / 14px stretch; border-radius: 0; padding: 2px 8px; min-height: 54px; color: #1c1300; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35); }
+  .btn:active { border-image-source: var(--u-btn1_p); }
+  .btn:disabled { border-image-source: var(--u-btn1_d); filter: grayscale(0.4); }
+  .btn.alt { background: none; border: 14px solid transparent; border-image: var(--u-btn2_n) 24 fill / 14px stretch; color: var(--fg); text-shadow: 0 1px 0 #000; }
+  .btn.alt:active { border-image-source: var(--u-btn2_p); }
+  .btn.danger { border-image-source: var(--u-btn3_n); color: #ffd9cc; text-shadow: 0 1px 0 #000; }
+  .btn.danger:active { border-image-source: var(--u-btn3_p); }
+  .btn.quiet { border: 0; border-image: none; background: transparent; color: var(--dim); text-shadow: none; min-height: 40px; }
+  .buy { background: none; border: 12px solid transparent; border-image: var(--u-btn2_n) 24 fill / 12px stretch; border-radius: 0; padding: 0 4px; min-height: 46px; min-width: 100px; color: var(--go); text-shadow: 0 1px 0 #000; }
+  .buy:active { border-image-source: var(--u-btn2_p); }
+  .buy:disabled { border-image-source: var(--u-btn2_d); border-color: transparent; color: var(--dim); }
+  .buy:not(:disabled):hover { background: none; }
+  .buy.on { border-color: transparent; border-image-source: var(--u-btn1_n); color: #1c1300; text-shadow: none; }
+  .node { background: none; border: 12px solid transparent; border-image: var(--u-chip_info) 26 fill / 12px stretch; border-radius: 0; padding: 0; }
+  .node.big { padding: 0 2px; }
+  .nIcon { background: none; border: 0; }
+  .card-pick { background: none; border: 16px solid transparent; border-image: var(--u-card_common) 56 fill / 16px stretch; border-radius: 0; padding: 4px 6px; min-height: 80px; }
+  .card-pick[data-rarity="rare"] { border-color: transparent; border-image-source: var(--u-card_rare); }
+  .card-pick[data-rarity="epic"] { border-color: transparent; border-image-source: var(--u-card_epic); box-shadow: none; }
+  .card-pick.chosen { background: none; filter: drop-shadow(0 0 7px var(--go)) brightness(1.15); }
+  .blast { background: none; border: 10px solid transparent; border-image: var(--u-slot_empty) 30 fill / 10px stretch; border-radius: 0; min-height: 64px; padding: 0; }
+  .blast.ready { border-color: transparent; border-image-source: var(--u-slot_ready); }
+  .blast.active { border-color: transparent; border-image-source: var(--u-slot_active); }
+  .blast.wpn { border-color: transparent; border-image-source: var(--u-slot_ready); }
+  .blast.cool { border-image-source: var(--u-slot_cool); }
+  .blast.empty, .blast.none { border-style: solid; }
+  .blast .fill { opacity: 0.6; }
+  /* accueil */
+  #overlay[data-view="home"], #overlay[data-view="options"], #overlay[data-view="rules"] { background-color: #0d0912; background-image: linear-gradient(180deg, rgba(13,9,18,0.2), rgba(13,9,18,0.45) 45%, rgba(13,9,18,0.85)), var(--u-bg_home); background-size: cover; background-position: center top; }
+  #overlay[data-view="home"] { padding: 0; }
+  #overlay[data-view="home"] .card { max-width: none; width: 100%; height: 100%; border: 0; border-image: none; background: none; padding: 0; overflow: hidden; }
+  #overlay[data-view="home"] section[data-v="home"], #overlay[data-view="options"] section[data-v="options"], #overlay[data-view="rules"] section[data-v="rules"] { display: flex; }
+  #overlay[data-view="rules"] .card, #overlay[data-view="options"] .card { max-width: 560px; -webkit-overflow-scrolling: touch; }
+  section[data-v="home"] { box-sizing: border-box; height: 100%; align-items: center; justify-content: space-between; padding: 2vh 14px max(18px, env(safe-area-inset-bottom, 0px)); gap: 10px; }
+  #logoBox { width: min(80vw, 360px, 40vh * 1.213); aspect-ratio: 1047 / 863; position: relative; flex: none; }
+  #logoBox img { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; -webkit-user-drag: none; will-change: transform, opacity; }
+  #homeBtns { width: min(100%, 340px); display: flex; flex-direction: column; gap: 6px; }
+  #homeBtns .btn { width: 100%; }
+  .homerow { display: flex; justify-content: space-around; gap: 6px; padding-top: 4px; }
+  .ibtn { appearance: none; background: none; border: 0; padding: 0; display: grid; justify-items: center; gap: 4px; color: var(--fg); font: 600 12px/1 var(--display); letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; }
+  .ibtn img { width: 62px; height: 62px; object-fit: contain; pointer-events: none; -webkit-user-drag: none; }
+  .ibtn:active img { transform: translateY(2px); }
+  :root { --uz: 1; }
+  .verline { font-size: 11px; opacity: 0.55; text-align: center; letter-spacing: 0.06em; }
+  #overlay[data-view="pause"] section[data-v="pause"] { display: flex; }
+  #overlay[data-view="pause"] { background: rgba(13, 9, 18, 0.7); }
+  #overlay[data-view="pause"] .card { max-width: 340px; }
+  #upd { position: absolute; left: 8px; right: 8px; top: 8px; z-index: 6; display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: rgba(13,9,18,0.95); border: 2px solid var(--go); border-radius: 10px; font-size: 13px; color: var(--fg); }
+  #upd span { flex: 1; line-height: 1.3; }
+  #upd .btn { min-height: 38px; padding: 8px 14px; font-size: 13px; }
+  #coach { position: absolute; left: 0; right: 0; top: 26%; display: flex; justify-content: center; padding: 0 14px; z-index: 4; }
+  #coach .cbox { zoom: var(--uz); width: 100%; max-width: 340px; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; padding: 18px 18px 14px; background: rgba(13,9,18,0.94); border: 2px solid var(--epic); border-radius: 10px; box-shadow: 0 0 0 3px rgba(0,0,0,0.5), 0 8px 30px rgba(0,0,0,0.6); }
+  #coach b { font: 700 18px/1.15 var(--display); letter-spacing: 0.04em; text-transform: uppercase; color: var(--epic); }
+  #coach p { margin: 0; font-size: 14px; line-height: 1.45; color: var(--fg); }
+  #coach .btn { align-self: stretch; }
+  #overlay .card { zoom: var(--uz); }
+  .blasts { zoom: var(--uz); }
+  #flash { display: none; position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 5; }
+  /* règles */
+  .rl { display: grid; gap: 8px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+  .rl:last-of-type { border-bottom: 0; }
+  .rl h3 { color: var(--go) !important; }
+  .rl img { width: 100%; max-width: 340px; justify-self: center; border-radius: 4px; border: 2px solid #000; display: block; }
+  /* options */
+  .optrow { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 44px; }
+  .optrow label { font: 600 14px var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--fg); }
+  input[type=range] { -webkit-appearance: none; appearance: none; flex: 1; max-width: 220px; height: 28px; background: transparent; }
+  input[type=range]::-webkit-slider-runnable-track { height: 12px; border-radius: 2px; background: linear-gradient(90deg, var(--go) var(--p, 50%), #120b1b var(--p, 50%)); border: 2px solid #000; box-shadow: 0 0 0 1px #6f6a62; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -9px; background: linear-gradient(135deg, #d8d6d0, #7d7a74); clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%); border: 0; }
+  input[type=range]::-moz-range-track { height: 12px; background: #120b1b; border: 2px solid #000; }
+  input[type=range]::-moz-range-thumb { width: 22px; height: 22px; background: #aaa; border: 0; border-radius: 4px; }
+  .tog { appearance: none; border: 0; background: none; padding: 0; width: 96px; height: 44px; background-size: 100% 100%; background-repeat: no-repeat; background-image: var(--u-c_tog_off); cursor: pointer; }
+  .tog[aria-checked="true"] { background-image: var(--u-c_tog_on); }
+  .seg { display: flex; gap: 6px; }
+  .seg button { appearance: none; border: 10px solid transparent; border-image: var(--u-btn2_n) 24 fill / 10px stretch; background: none; color: var(--dim); font: 700 14px var(--display); min-width: 64px; min-height: 42px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { border-image-source: var(--u-btn1_n); color: #1c1300; }
+  #saveBox { width: 100%; min-height: 110px; background: #120b1b; color: var(--fg); border: 2px solid #000; box-shadow: 0 0 0 1px #6f6a62; font: 11px ui-monospace, Menlo, monospace; padding: 8px; box-sizing: border-box; -webkit-user-select: text; user-select: text; }
+  #optMsg { min-height: 20px; color: var(--go) !important; font-size: 13px; }
+  .filebtn { position: relative; display: flex; align-items: center; justify-content: center; box-sizing: border-box; text-align: center; overflow: hidden; }
+  .filebtn input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+  body.homeview .bar { visibility: hidden; }
+</style>
+</head>
+<body>
+
+<div class="bar"><h1 data-i18n="doc.title"></h1><span class="tags"><button type="button" class="tag lang" id="pauseBtn" hidden aria-label="Pause">II</button><button type="button" class="tag lang" id="langBtn">FR</button><span class="tag" id="nightTag">Nuit 1</span><span class="tag pts" id="ptsTag">0 pts</span></span></div>
+<div id="wrap">
+  <div id="stage"></div>
+  <div id="overlay" data-view="menu">
+    <div class="card">
+
+      <section data-v="home">
+        <div id="logoBox" aria-label="Zerg Control">
+          <img id="lgP" src="" alt=""><img id="lgC1" src="" alt=""><img id="lgC2" src="" alt=""><img id="lgC3" src="" alt=""><img id="lgW" src="" alt="">
+        </div>
+        <div id="homeBtns">
+          <button class="btn" id="homeContinue" type="button"></button>
+          <button class="btn alt" id="homeNew" type="button"></button>
+          <div class="homerow">
+            <button class="ibtn" id="homeArsenal" type="button"><img data-ui="icons/dmg" alt=""><span data-i18n="menu.arsenal"></span></button>
+            <button class="ibtn" id="homeRules" type="button"><img data-ui="ui/i_rules" alt=""><span data-i18n="home.rules"></span></button>
+            <button class="ibtn" id="homeOpts" type="button"><img data-ui="ui/i_options" alt=""><span data-i18n="home.options"></span></button>
+          </div>
+        </div>
+      </section>
+
+      <section data-v="menu">
+        <span class="eyebrow" data-i18n="menu.eyebrow"></span>
+        <h2 id="menuTitle"></h2>
+        <p class="lead" id="menuLead"></p>
+        <div class="actions">
+          <button class="btn" id="playBtn" type="button"></button>
+          <button class="btn alt" id="menuTree" type="button" data-i18n="menu.arsenal"></button>
+          <button class="btn quiet" id="menuHome" type="button" data-i18n="home.back"></button>
+        </div>
+      </section>
+
+      <section data-v="result">
+        <h2 id="resTitle"></h2>
+        <p class="lead" id="resLead"></p>
+        <div class="stats" id="resStats"></div>
+        <p class="earned" id="resPts"></p>
+        <div id="cardsBox" hidden>
+          <div class="cards-wrap" style="display:grid;gap:8px">
+            <h3 data-i18n="res.reward"></h3>
+            <p id="cardsHint"></p>
+            <div class="cards" id="cards"></div>
+          </div>
+        </div>
+        <div class="actions" id="resActions">
+          <button class="btn" id="resNext" type="button"></button>
+          <button class="btn alt" id="resTree" type="button">Arsenal</button>
+        </div>
+      </section>
+
+      <section data-v="tree">
+        <div class="treehead"><h2 data-i18n="tree.title"></h2><span class="big" id="treePts">0 pts</span></div>
+        <p data-i18n="tree.hint"></p>
+        <div style="display:grid;gap:8px" id="treeList"></div>
+        <div class="actions">
+          <button class="btn" id="treeBack" type="button" data-i18n="tree.back"></button>
+          <button class="btn quiet" id="resetBtn" type="button" data-i18n="tree.reset"></button>
+        </div>
+      </section>
+
+      <section data-v="rules">
+        <div class="treehead"><h2 data-i18n="rules.title"></h2></div>
+        <div id="rulesBody" style="display:grid;gap:14px"></div>
+        <div class="actions"><button class="btn" id="rulesBack" type="button" data-i18n="tree.back"></button></div>
+      </section>
+
+      <section data-v="pause">
+        <h2 data-i18n="pause.title"></h2>
+        <div class="actions">
+          <button class="btn" id="pauseResume" type="button" data-i18n="pause.resume"></button>
+          <button class="btn alt" id="pauseOpts" type="button" data-i18n="home.options"></button>
+          <button class="btn alt" id="pauseQuit" type="button" data-i18n="pause.abandon"></button>
+        </div>
+      </section>
+
+      <section data-v="options">
+        <h2 data-i18n="opt.title"></h2>
+        <div class="optrow"><label for="optSfx" data-i18n="opt.sfx"></label><input type="range" id="optSfx" min="0" max="100"></div>
+        <div class="optrow"><label for="optMusic" data-i18n="opt.music"></label><input type="range" id="optMusic" min="0" max="100"></div>
+        <div class="optrow"><label id="optVibeL" data-i18n="opt.vibe"></label><button class="tog" id="optVibe" type="button" role="switch" aria-labelledby="optVibeL" aria-checked="true"></button></div>
+        <div class="optrow"><label id="optNumsL" data-i18n="opt.nums"></label><button class="tog" id="optNums" type="button" role="switch" aria-labelledby="optNumsL" aria-checked="true"></button></div>
+        <div class="optrow"><label data-i18n="opt.lang"></label><div class="seg"><button type="button" data-lang="fr">FR</button><button type="button" data-lang="en">EN</button></div></div>
+        <div class="actions"><button class="btn alt" id="optTut" type="button" data-i18n="opt.tut"></button></div>
+        <h3 data-i18n="opt.save"></h3>
+        <p data-i18n="opt.save.hint"></p>
+        <div class="actions">
+          <button class="btn" id="saveShare" type="button" data-i18n="opt.export"></button>
+          <button class="btn alt" id="saveCopy" type="button" data-i18n="opt.copy"></button>
+          <label class="btn alt filebtn"><span data-i18n="opt.importfile"></span><input type="file" id="saveFile" accept=".json,application/json,text/plain"></label>
+          <button class="btn alt" id="savePaste" type="button" data-i18n="opt.paste"></button>
+        </div>
+        <textarea id="saveBox" hidden spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+        <button class="btn alt" id="saveApply" type="button" hidden data-i18n="opt.apply"></button>
+        <p id="optMsg" role="status"></p>
+        <p id="optVer" class="verline"></p>
+        <div class="actions"><button class="btn" id="optBack" type="button" data-i18n="tree.back"></button></div>
+      </section>
+
+    </div>
+  </div>
+  <div id="flash"></div>
+  <div id="upd" hidden role="status"><span id="updT"></span><button type="button" id="updB" class="btn"></button></div>
+  <div id="coach" hidden><div class="cbox" role="dialog" aria-live="polite"><b id="coachT"></b><p id="coachP"></p><button class="btn" id="coachOk" type="button"></button></div></div>
+</div>
+<div id="blasts" class="blasts" style="visibility:hidden"><button class="blast" type="button" tabindex="-1" aria-hidden="true"></button></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pixi.js/7.3.1/pixi.min.js"></script>
+<script>window.PIXI || document.write('<script src="vendor/pixi.min.js"><\/script>');</script>
+<script>
+/* ============================================================================
+   ZERG CONTROL - fichier source unique.
+   Sections : i18n (langues) | meta (arbre permanent) | sim (moteur sans rendu) | game (rendu Pixi + interface) | boot.
+   Images : dossier assets/ (WebP). Outils d'équilibrage Node : tools/ (ils lisent ce fichier).
+   ============================================================================ */
+/*#SECTION i18n*/
+(function (root) {
+  'use strict';
+  // Conteneurs de langue : une table de chaînes par langue. Ajouter une langue = ajouter un objet ici.
+  var LANGS = {
+    fr: {
+      'lang.name': 'FR', 'doc.title': 'Zerg Control',
+      'ui.night': 'Nuit {n}', 'ui.pts': '{n} pts',
+      'menu.eyebrow': 'Briefing', 'menu.title1': 'Tenir la ligne jusqu\'à l\'aube',
+      'menu.lead1': 'Un seul tireur au départ, une horde qui arrive par un couloir à la fois. Brisez les bons murs pour devenir assez nombreux avant qu\'elle ne grossisse.',
+      'menu.lead2': 'Record : nuit {best} terminée · {wins} victoires sur {runs} parties · {flawless} sans dégât.',
+      'menu.play1': 'Lancer la nuit 1', 'menu.play': 'Lancer la nuit {n}', 'menu.arsenal': 'Arsenal',
+      'rules.1': 'Glissez le doigt (ou la souris, ou les flèches) pour déplacer le groupe. Chaque tireur vise l\'ennemi le plus avancé dans un quart de couloir autour de lui.',
+      'rules.2': 'La horde descend par un seul couloir à la fois, annoncé en haut. Ce qui franchit la ligne verte ronge la base.',
+      'rules.3': 'Les caisses (hors du couloir de la horde) contiennent tireurs, multiplicateurs, armes ou améliorations. Les murs gris bloquent vos tirs et protègent la horde : brisez-les. Au-delà de 12 places, 5 tireurs fusionnent, ×5 dégâts.',
+      'rules.4': 'Chaque nuit réussie offre un choix de 3 améliorations. Les points gagnés s\'investissent dans l\'arsenal : plus de tireurs, de dégâts, de PV, et des méga blasts. 4 emplacements en bas : vos blasts équipés, et une arme ramassée remplace temporairement celui qui recharge le plus lentement (touches 1 à 4).',
+      'res.win.flawless': 'Aube sans une égratignure', 'res.win': 'Aube atteinte', 'res.lose': 'La ligne a cédé',
+      'res.lead.flawless': 'Aucun ennemi n\'a franchi la ligne.', 'res.lead.win': 'La horde recule. Il reste {n} points de base.',
+      'res.lead.lose': 'Vague {a} sur {b}. Brisez les caisses plus tôt pour grossir, et ouvrez les murs qui protègent la horde.',
+      'res.kills': 'tués', 'res.maxShooters': 'tireurs max', 'res.leaks': 'fuites', 'res.crates': 'caisses ouvertes', 'res.blasts': 'blasts',
+      'res.pts': '+{n} points', 'res.pts.flawless': '+{n} points (bonus sans dégât ×1,5)',
+      'res.reward': 'Récompense', 'res.pick': 'Choisissez une amélioration permanente.', 'res.applied': 'Amélioration appliquée : {t}.',
+      'res.next.win': 'Lancer la nuit {n}', 'res.next.lose': 'Rejouer la nuit {n}',
+      'tree.title': 'Arsenal', 'tree.hint': 'Les points viennent de chaque partie, victoire ou non. Les cartes de fin de nuit ajoutent des niveaux sans les payer. Vous ne pouvez équiper que 4 méga blasts.',
+      'tree.lvl': 'niv. {a} / {b}', 'tree.none': 'Aucun bonus', 'tree.max': 'Maximum', 'tree.owned': 'Acquis', 'tree.blasts': 'Méga blasts',
+      'tree.recharge': 'recharge {n} vagues', 'tree.back': 'Retour', 'tree.equip': 'Équiper', 'tree.unequip': 'Retirer', 'tree.loadout': 'équipés {n}/{m}', 'pw.weapon': 'Arme', 'tree.reset': 'Effacer la sauvegarde', 'tree.confirm': 'Confirmer l\'effacement', 'tree.erased': 'Sauvegarde effacée',
+      'node.start': 'Tireurs de départ', 'node.dmg': 'Dégâts', 'node.hp': 'PV de la base', 'node.dur': 'Durée des armes',
+      'eff.start.1': '{n} tireur en plus', 'eff.start.n': '{n} tireurs en plus', 'eff.dmg': '+{n} % de dégâts', 'eff.hp': '+{n} PV', 'eff.dur': '+{n} s',
+      'blast.mortar.name': 'Méga mortier', 'blast.mortar.short': 'Pilon', 'blast.mortar.desc': 'Pilonne tout le couloir où se trouve le groupe.',
+      'blast.lance.name': 'Méga lance', 'blast.lance.short': 'Rayon', 'blast.lance.desc': 'Un rayon perce toute la colonne, murs compris.',
+      'blast.mg.name': 'Méga rafale', 'blast.mg.short': 'Rafale', 'blast.mg.desc': 'Cadence de tir ×3 pendant 3,5 secondes.',
+      'blast.breaker.name': 'Casse-mur', 'blast.breaker.short': 'Casse', 'blast.breaker.desc': 'Pulvérise le mur le plus avancé.',
+      'blast.box.name': 'Boîte d\'armes', 'blast.box.short': 'Boîte', 'blast.box.desc': 'Donne l\'arme adaptée à la horde en cours, durée ×1,5.',
+      'card.unlock': 'Débloque : {d}',
+      'rar.common': 'Commune', 'rar.rare': 'Rare', 'rar.epic': 'Épique',
+      'w.base': 'FUSIL', 'w.lance': 'LANCE', 'w.mortar': 'MORTIER', 'w.mg': 'MITRAILLEUSE', 'w.acid': 'ACIDE',
+      'ws.lance': 'Lance', 'ws.mortar': 'Mortier', 'ws.mg': 'Mitrail.', 'ws.acid': 'Acide',
+      'hud.night': 'NUIT {n}', 'hud.wave': 'VAGUE {a}/{b}', 'hud.last': 'dernière vague',
+      'hud.stats': 'TIREURS {n}  DÉG ×{d}  CAD ×{c}', 'hud.base': 'BASE {a}/{b}', 'hud.horde': 'HORDE', 'hud.crate': 'CAISSE',
+      'pw.ready': 'PRÊT', 'pw.waves': '{n} vag.', 'pw.nowall': 'sans mur',
+      'rw.dmg': '+DÉG', 'rw.rate': '+CAD',
+      'loot.add.1': '+{n} TIREUR', 'loot.add.n': '+{n} TIREURS', 'loot.mult': '×{m} TIREURS ({n})', 'loot.weapon': '{w} EN RÉSERVE', 'loot.on': '{w}',
+      'loot.dmg': '+25% DÉGÂTS', 'loot.rate': '+20% CADENCE',
+      'tmp.title': 'Bonus d\'un combat', 'tmp.hint': 'Valables uniquement pour la prochaine partie, puis perdus. Moins chers qu\'un niveau permanent.', 'tmp.once': '1 combat', 'tmp.cancel': 'Annuler (rembourse)',
+      'tmp.dmg': 'Dégâts +25 %', 'tmp.dmg.d': 'Tous les tireurs tirent plus fort.', 'tmp.rate': 'Cadence +25 %', 'tmp.rate.d': 'Les tireurs tirent plus vite.', 'tmp.start': 'Tireurs +4', 'tmp.start.d': '4 tireurs en plus au départ.', 'tmp.weap': 'Armes de départ', 'tmp.weap.d': 'Une charge de chaque arme dès le début.', 'tree.perm': 'Améliorations permanentes',
+      'ann.leap': 'BONDISSEURS|sautent de couloir', 'ann.brood': 'COUVEUSES|pondent · MORTIER', 'ann.clone': 'CLONEURS|clones en couloir voisin', 'ann.titan': 'TITAN|résiste · ACIDE ou LANCE', 'ann.runner': 'RAPIDES|MITRAILLEUSE', 'ann.brute': 'BRUTES|LANCE', 'fx.resist': 'RÉSISTE', 'fx.weak': 'EFFICACE',
+      'home.continue': 'Continuer · Nuit {n}', 'home.new': 'Nouvelle partie', 'home.newconfirm': 'Effacer et recommencer ?', 'home.rules': 'Règles', 'home.options': 'Options', 'home.back': 'Accueil', 'pwa.update': 'Une nouvelle version est disponible.', 'pwa.apply': 'Mettre à jour', 'pwa.offline': 'Jeu prêt pour le mode hors ligne.', 'opt.version': 'Version', 'pause.title': 'Pause', 'pause.resume': 'Reprendre', 'pause.abandon': 'Abandonner la nuit', 'pause.confirm': 'Abandonner ? (aucun gain)', 'opt.nums': 'Chiffres de dégâts', 'opt.tut': 'Revoir le tutoriel', 'opt.tutdone': 'Tutoriel réinitialisé.', 'tut.ok': 'Compris',
+      'tut.move.t': 'Placer l\'escouade', 'tut.move.d': 'Glissez le doigt (ou ← →) pour déplacer vos tireurs d\'un couloir à l\'autre. Ils tirent tout seuls sur ce qui entre dans leur couloir.',
+      'tut.crate.t': 'Caisse de ravitaillement', 'tut.crate.d': 'Détruisez-la avant qu\'elle ne passe la ligne : le chiffre est sa solidité. Elle donne des tireurs, un bonus ou une arme.',
+      'tut.wall.t': 'Un mur', 'tut.wall.d': 'Il bloque vos tirs mais protège aussi la horde derrière lui. Cassez-le ou changez de couloir.',
+      'tut.power.t': 'Une arme en stock', 'tut.power.d': 'Touchez son bouton en bas (ou 1 à 4) pour l\'utiliser. Un message vous dit si elle est efficace (FAIBLE / RÉSISTE) contre ce que vous tirez.',
+      'tut.base.t': 'La base est touchée', 'tut.base.d': 'Chaque monstre qui franchit la ligne verte blesse la base. À zéro, la nuit est perdue : gardez les couloirs.',
+      'opt.title': 'Options', 'opt.sfx': 'Effets', 'opt.music': 'Musique', 'opt.vibe': 'Vibrations', 'opt.lang': 'Langue', 'opt.save': 'Sauvegarde',
+      'opt.save.hint': 'Exportez pour conserver ou transférer votre progression (Fichiers, AirDrop, e-mail…). Sur iPhone et iPad, Safari peut vider les données d\'un site : exportez de temps en temps.',
+      'opt.export': 'Exporter / partager', 'opt.copy': 'Copier le code', 'opt.importfile': 'Importer un fichier', 'opt.paste': 'Coller un code', 'opt.apply': 'Charger ce code',
+      'opt.ok.export': 'Sauvegarde exportée.', 'opt.ok.dl': 'Fichier téléchargé.', 'opt.ok.copy': 'Code copié.', 'opt.copyfail': 'Copie impossible : sélectionnez le code ci-dessous.', 'opt.ok.import': 'Sauvegarde chargée : nuit {n}.', 'opt.bad': 'Fichier ou code invalide.', 'opt.paste.hint': 'Collez ici le code, puis validez.',
+      'rules.title': 'Règles',
+      'rl.1.t': 'Tenir la ligne', 'rl.1.d': 'Une horde descend par un couloir à la fois (trois couloirs). Chaque creep qui touche votre base lui retire des PV. Survivez aux 12 vagues pour finir la nuit.',
+      'rl.2.t': 'Placer l\'escouade', 'rl.2.d': 'Glissez le doigt pour placer l\'escouade dans un couloir : tous les tireurs y tirent seuls. Au-dessus de la ligne de portée, les creeps ne peuvent pas être touchés.',
+      'rl.3.t': 'Caisses et murs', 'rl.3.d': 'Détruisez les caisses pour gagner des tireurs, des améliorations ou des armes. Un mur bloque vos tirs mais protège aussi la horde. Une caisse non ouverte est perdue.',
+      'rl.4.t': 'Fusion', 'rl.4.d': '5 tireurs identiques fusionnent en un tireur de niveau supérieur (puissance ×5, puis ×25).',
+      'rl.5.t': 'Armes et méga blasts', 'rl.5.d': 'Les armes ramassées s\'équipent dans la rangée du bas. Les méga blasts de l\'arsenal se rechargent de vague en vague : touchez-les au bon moment. Quatre au maximum par partie.',
+      'rl.6.t': 'Bonne arme, bon creep', 'rl.6.d': 'Mortier : essaims. Mitrailleuse : rapides. Lance : brutes, et traverse les murs. Acide : gros creeps. Le message RÉSISTE apparaît quand l\'arme est mal choisie.',
+      'rl.7.t': 'Créatures spéciales', 'rl.7.d': 'Bondisseurs : sautent d\'un couloir à l\'autre. Couveuses : pondent des mites puis éclatent. Cloneurs : se divisent dans le couloir voisin. Titan : énorme et lent, il ravage la base s\'il passe.',
+      'rl.8.t': 'Coffres et choix', 'rl.8.d': 'Les coffres rouges ont beaucoup de PV mais donnent de gros bonus : les ouvrir prend du temps, parfois il faut les ignorer. La caisse dorée ×2 est rare : à prendre en priorité.',
+      'rl.9.t': 'Progression', 'rl.9.d': 'Chaque partie rapporte des points pour l\'arsenal permanent et une carte de fin de nuit. Les bonus d\'un combat de l\'arsenal ne valent que pour la prochaine partie.',
+      'fx.lost': 'CAISSE PERDUE', 'fx.brood': 'ÉCLOSION', 'fx.empty': 'MUNITIONS ÉPUISÉES', 'fx.merge': 'FUSION'
+    },
+    en: {
+      'lang.name': 'EN', 'doc.title': 'Zerg Control',
+      'ui.night': 'Night {n}', 'ui.pts': '{n} pts',
+      'menu.eyebrow': 'Briefing', 'menu.title1': 'Hold the line until dawn',
+      'menu.lead1': 'One lone shooter at the start, and a horde that comes down one lane at a time. Break the right walls to grow in number before the horde does.',
+      'menu.lead2': 'Best: night {best} cleared · {wins} wins in {runs} runs · {flawless} flawless.',
+      'menu.play1': 'Start night 1', 'menu.play': 'Start night {n}', 'menu.arsenal': 'Arsenal',
+      'rules.1': 'Drag a finger (or the mouse, or arrow keys) to move the squad. Each shooter aims at the most advanced enemy within a quarter lane around it.',
+      'rules.2': 'The horde comes down a single lane at a time, announced at the top. Anything crossing the green line gnaws at your base.',
+      'rules.3': 'Crates (outside the horde lane) hold shooters, multipliers, weapons or upgrades. Grey walls block your shots and shelter the horde: break them. Beyond 12 slots, 5 shooters merge into one, ×5 damage.',
+      'rules.4': 'Each night cleared offers a choice of 3 upgrades. Points earned are spent in the arsenal: more shooters, damage, HP, and mega blasts. 4 slots at the bottom: your equipped blasts, and a collected weapon temporarily replaces the slowest-recharging one (keys 1 to 4).',
+      'res.win.flawless': 'Dawn without a scratch', 'res.win': 'Dawn reached', 'res.lose': 'The line broke',
+      'res.lead.flawless': 'No enemy crossed the line.', 'res.lead.win': 'The horde falls back. {n} base points left.',
+      'res.lead.lose': 'Wave {a} of {b}. Break the crates sooner to grow, and open the walls that shelter the horde.',
+      'res.kills': 'kills', 'res.maxShooters': 'max shooters', 'res.leaks': 'leaks', 'res.crates': 'crates opened', 'res.blasts': 'blasts',
+      'res.pts': '+{n} points', 'res.pts.flawless': '+{n} points (flawless bonus ×1.5)',
+      'res.reward': 'Reward', 'res.pick': 'Pick a permanent upgrade.', 'res.applied': 'Upgrade applied: {t}.',
+      'res.next.win': 'Start night {n}', 'res.next.lose': 'Retry night {n}',
+      'tree.title': 'Arsenal', 'tree.hint': 'Points come from every run, win or lose. End-of-night cards add levels without paying for them. You can only equip 4 mega blasts.',
+      'tree.lvl': 'lv. {a} / {b}', 'tree.none': 'No bonus', 'tree.max': 'Maxed', 'tree.owned': 'Owned', 'tree.blasts': 'Mega blasts',
+      'tree.recharge': 'recharge {n} waves', 'tree.back': 'Back', 'tree.equip': 'Equip', 'tree.unequip': 'Remove', 'tree.loadout': 'equipped {n}/{m}', 'pw.weapon': 'Weapon', 'tree.reset': 'Erase save', 'tree.confirm': 'Confirm erase', 'tree.erased': 'Save erased',
+      'node.start': 'Starting shooters', 'node.dmg': 'Damage', 'node.hp': 'Base HP', 'node.dur': 'Weapon duration',
+      'eff.start.1': '{n} extra shooter', 'eff.start.n': '{n} extra shooters', 'eff.dmg': '+{n}% damage', 'eff.hp': '+{n} HP', 'eff.dur': '+{n} s',
+      'blast.mortar.name': 'Mega mortar', 'blast.mortar.short': 'Barrage', 'blast.mortar.desc': 'Pounds the whole lane the squad is in.',
+      'blast.lance.name': 'Mega lance', 'blast.lance.short': 'Beam', 'blast.lance.desc': 'A beam pierces the whole column, walls included.',
+      'blast.mg.name': 'Mega burst', 'blast.mg.short': 'Burst', 'blast.mg.desc': 'Fire rate ×3 for 3.5 seconds.',
+      'blast.breaker.name': 'Wall breaker', 'blast.breaker.short': 'Breaker', 'blast.breaker.desc': 'Pulverises the most advanced wall.',
+      'blast.box.name': 'Weapon box', 'blast.box.short': 'Box', 'blast.box.desc': 'Gives the weapon suited to the current horde, duration ×1.5.',
+      'card.unlock': 'Unlocks: {d}',
+      'rar.common': 'Common', 'rar.rare': 'Rare', 'rar.epic': 'Epic',
+      'w.base': 'RIFLE', 'w.lance': 'LANCE', 'w.mortar': 'MORTAR', 'w.mg': 'MACHINE GUN', 'w.acid': 'ACID',
+      'ws.lance': 'Lance', 'ws.mortar': 'Mortar', 'ws.mg': 'MG', 'ws.acid': 'Acid',
+      'hud.night': 'NIGHT {n}', 'hud.wave': 'WAVE {a}/{b}', 'hud.last': 'final wave',
+      'hud.stats': 'SHOOTERS {n}  DMG ×{d}  RATE ×{c}', 'hud.base': 'BASE {a}/{b}', 'hud.horde': 'HORDE', 'hud.crate': 'CRATE',
+      'pw.ready': 'READY', 'pw.waves': '{n} wv.', 'pw.nowall': 'no wall',
+      'rw.dmg': '+DMG', 'rw.rate': '+RATE',
+      'loot.add.1': '+{n} SHOOTER', 'loot.add.n': '+{n} SHOOTERS', 'loot.mult': '×{m} SHOOTERS ({n})', 'loot.weapon': '{w} IN STOCK', 'loot.on': '{w}',
+      'loot.dmg': '+25% DAMAGE', 'loot.rate': '+20% FIRE RATE',
+      'tmp.title': 'One-fight boosts', 'tmp.hint': 'Valid for the next run only, then gone. Cheaper than a permanent level.', 'tmp.once': '1 fight', 'tmp.cancel': 'Cancel (refund)',
+      'tmp.dmg': 'Damage +25%', 'tmp.dmg.d': 'Every shooter hits harder.', 'tmp.rate': 'Fire rate +25%', 'tmp.rate.d': 'Shooters fire faster.', 'tmp.start': 'Shooters +4', 'tmp.start.d': '4 extra shooters at the start.', 'tmp.weap': 'Starting weapons', 'tmp.weap.d': 'One charge of each weapon from the start.', 'tree.perm': 'Permanent upgrades',
+      'ann.leap': 'LEAPERS|jump across lanes', 'ann.brood': 'BROODMOTHERS|spawn mites · MORTAR', 'ann.clone': 'CLONERS|clones in next lane', 'ann.titan': 'TITAN|resists · ACID or LANCE', 'ann.runner': 'RUNNERS|MACHINE GUN', 'ann.brute': 'BRUTES|LANCE', 'fx.resist': 'RESISTS', 'fx.weak': 'EFFECTIVE',
+      'home.continue': 'Continue · Night {n}', 'home.new': 'New game', 'home.newconfirm': 'Erase and start over?', 'home.rules': 'Rules', 'home.options': 'Options', 'home.back': 'Home', 'pwa.update': 'A new version is available.', 'pwa.apply': 'Update', 'pwa.offline': 'Game ready to play offline.', 'opt.version': 'Version', 'pause.title': 'Paused', 'pause.resume': 'Resume', 'pause.abandon': 'Abandon night', 'pause.confirm': 'Abandon? (no rewards)', 'opt.nums': 'Damage numbers', 'opt.tut': 'Replay tutorial', 'opt.tutdone': 'Tutorial reset.', 'tut.ok': 'Got it',
+      'tut.move.t': 'Move the squad', 'tut.move.d': 'Drag your finger (or ← →) to move your shooters between lanes. They fire on their own at anything entering their lane.',
+      'tut.crate.t': 'Supply crate', 'tut.crate.d': 'Destroy it before it crosses the line: the number is its toughness. It gives shooters, a boost or a weapon.',
+      'tut.wall.t': 'A wall', 'tut.wall.d': 'It blocks your shots but also shields the horde behind it. Break it or switch lanes.',
+      'tut.power.t': 'A weapon in stock', 'tut.power.d': 'Tap its button at the bottom (or keys 1 to 4) to use it. A message tells you if it is effective (WEAK / RESISTS) against what you shoot.',
+      'tut.base.t': 'The base is hit', 'tut.base.d': 'Every monster crossing the green line hurts the base. At zero the night is lost: hold the lanes.',
+      'opt.title': 'Options', 'opt.sfx': 'Effects', 'opt.music': 'Music', 'opt.vibe': 'Vibration', 'opt.lang': 'Language', 'opt.save': 'Save data',
+      'opt.save.hint': 'Export to keep or move your progress (Files, AirDrop, e-mail…). On iPhone and iPad, Safari may clear a site\'s data: export from time to time.',
+      'opt.export': 'Export / share', 'opt.copy': 'Copy code', 'opt.importfile': 'Import a file', 'opt.paste': 'Paste a code', 'opt.apply': 'Load this code',
+      'opt.ok.export': 'Save exported.', 'opt.ok.dl': 'File downloaded.', 'opt.ok.copy': 'Code copied.', 'opt.copyfail': 'Copy failed: select the code below.', 'opt.ok.import': 'Save loaded: night {n}.', 'opt.bad': 'Invalid file or code.', 'opt.paste.hint': 'Paste the code here, then confirm.',
+      'rules.title': 'Rules',
+      'rl.1.t': 'Hold the line', 'rl.1.d': 'A horde comes down one lane at a time (three lanes). Every creep that reaches your base removes HP. Survive the 12 waves to finish the night.',
+      'rl.2.t': 'Place the squad', 'rl.2.d': 'Drag your finger to move the squad into a lane: every shooter there fires by itself. Creeps above the range line cannot be hit.',
+      'rl.3.t': 'Crates and walls', 'rl.3.d': 'Destroy crates to win shooters, upgrades or weapons. A wall blocks your shots but also shields the horde. An unopened crate is lost.',
+      'rl.4.t': 'Merging', 'rl.4.d': '5 identical shooters merge into one of the next level (power ×5, then ×25).',
+      'rl.5.t': 'Weapons and mega blasts', 'rl.5.d': 'Picked-up weapons go in the bottom row. Mega blasts from the arsenal recharge wave after wave: tap them at the right time. Four at most per run.',
+      'rl.6.t': 'Right weapon, right creep', 'rl.6.d': 'Mortar: swarms. Machine gun: runners. Lance: brutes, and it pierces walls. Acid: big creeps. A RESISTS message shows when the weapon is a poor match.',
+      'rl.7.t': 'Special creatures', 'rl.7.d': 'Leapers jump between lanes. Broodmothers lay mites then burst. Cloners split into the next lane. The Titan is huge and slow, and wrecks your base if it gets through.',
+      'rl.8.t': 'Vaults and choices', 'rl.8.d': 'Red vaults have lots of HP but give big bonuses: opening them takes time, sometimes you must ignore them. The golden ×2 crate is rare: take it first.',
+      'rl.9.t': 'Progress', 'rl.9.d': 'Every run earns points for the permanent arsenal and one end-of-night card. One-fight boosts from the arsenal only last for the next run.',
+      'fx.lost': 'CRATE LOST', 'fx.brood': 'HATCHING', 'fx.empty': 'OUT OF AMMO', 'fx.merge': 'MERGE'
+    }
+  };
+  var lang = 'fr';
+  try {
+    var saved = root.localStorage && root.localStorage.getItem('creep.lang');
+    if (saved && LANGS[saved]) lang = saved;
+    else if (root.navigator && !/^fr/i.test(root.navigator.language || 'fr')) lang = 'en';
+  } catch (e) {}
+  function t(key, p) {
+    var s = (LANGS[lang] && LANGS[lang][key]); if (s === undefined) s = LANGS.fr[key]; if (s === undefined) return key;
+    if (p) for (var k in p) s = s.split('{' + k + '}').join(p[k]);
+    return s;
+  }
+  root.CreepI18n = {
+    t: t, LANGS: LANGS,
+    get lang() { return lang; },
+    setLang: function (l) { if (LANGS[l]) { lang = l; try { root.localStorage.setItem('creep.lang', l); } catch (e) {} } },
+    next: function () { var ks = Object.keys(LANGS); return ks[(ks.indexOf(lang) + 1) % ks.length]; }
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = root.CreepI18n;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+/*#SECTION meta*/
+(function (root) {
+  'use strict';
+
+  // Arbre permanent : chaque nœud a des niveaux achetables avec des points, ou offerts par les cartes.
+  function tr(k, p) { return root.CreepI18n ? root.CreepI18n.t(k, p) : k; }
+  var NODES = {
+    start: { name: 'Tireurs de départ', max: 20, base: 256, g: 1.3,  per: 1 },
+    dmg:   { name: 'Dégâts',           max: 70, base: 141, g: 1.09, per: 0.04 },
+    hp:    { name: 'PV de la base',    max: 50, base: 128, g: 1.09, per: 2 },
+    dur:   { name: 'Durée des armes',  max: 30, base: 160, g: 1.1,  per: 0.6 }
+  };
+  var NODE_ORDER = ['start', 'dmg', 'hp', 'dur'];
+
+  // Méga blasts manuels : recharge en nombre de vagues terminées.
+  var BLASTS = {
+    mortar:  { name: 'Méga mortier',  short: 'Pilon',  cd: 3, cost: 512,  glyph: '◉', desc: 'Pilonne tout le couloir où se trouve le groupe.' },
+    lance:   { name: 'Méga lance',    short: 'Rayon',    cd: 3, cost: 576,  glyph: '↟', desc: 'Un rayon perce toute la colonne, murs compris.' },
+    mg:      { name: 'Méga rafale',   short: 'Rafale',   cd: 3, cost: 640, glyph: '≡', desc: 'Cadence de tir ×3 pendant 3,5 secondes.' },
+    breaker: { name: 'Casse-mur',     short: 'Casse', cd: 4, cost: 768, glyph: '▦', desc: 'Pulvérise le mur le plus avancé.' },
+    box:     { name: 'Boîte d\'armes', short: 'Boîte',   cd: 5, cost: 896, glyph: '▣', desc: 'Donne l\'arme adaptée à la horde en cours, durée ×1,5.' }
+  };
+  var BLAST_ORDER = ['mortar', 'lance', 'mg', 'breaker', 'box'];
+  var MAX_BLASTS = 4;
+
+  function nodeCost(id, lv) { var n = NODES[id]; return Math.round(n.base * Math.pow(n.g, lv)); }
+
+  function freshSave() {
+    return { v: 3, night: 1, best: 1, pts: 0, lv: { start: 0, dmg: 0, hp: 0, dur: 0 }, tmp: { dmg: 0, rate: 0, start: 0, weap: 0 }, blasts: {}, loadout: [], runs: 0, wins: 0, flawless: 0 };
+  }
+
+  // anciennes sauvegardes : on équipe d'office les 4 premiers blasts possédés
+  function migrate(save) {
+    if (!Array.isArray(save.loadout)) {
+      save.loadout = BLAST_ORDER.filter(function (b) { return save.blasts && save.blasts[b]; }).slice(0, MAX_BLASTS);
+      save.v = 3;
+    }
+    return save;
+  }
+  function equipped(save) { migrate(save); return BLAST_ORDER.filter(function (b) { return save.blasts[b] && save.loadout.indexOf(b) >= 0; }); }
+  function toggleEquip(save, id) {
+    migrate(save);
+    var i = save.loadout.indexOf(id);
+    if (i >= 0) { save.loadout.splice(i, 1); return true; }
+    if (!save.blasts[id] || save.loadout.length >= MAX_BLASTS) return false;
+    save.loadout.push(id); return true;
+  }
+  // bonus d'un seul combat : moins chers qu'un niveau permanent, consommés au lancement de la partie
+  var TMP_ORDER = ['dmg', 'rate', 'start', 'weap'];
+  var TMP = {
+    dmg:   { base: 30, per: 2,   glyph: '✦' },
+    rate:  { base: 30, per: 2,   glyph: '»' },
+    start: { base: 36, per: 2.5, glyph: '☻' },
+    weap:  { base: 44, per: 2.5, glyph: '▣' }
+  };
+  var TMP_VAL = { dmg: 0.25, rate: 0.25, start: 4 };
+  function tmpOf(save) { if (!save.tmp) save.tmp = { dmg: 0, rate: 0, start: 0, weap: 0 }; return save.tmp; }
+  function tmpCost(id, night) { return Math.round(TMP[id].base + TMP[id].per * night); }
+  function toggleTmp(save, id) {
+    var tm = tmpOf(save), c = tmpCost(id, save.night);
+    if (tm[id]) { tm[id] = 0; save.pts += c; return true; }
+    if (save.pts < c) return false;
+    save.pts -= c; tm[id] = 1; return true;
+  }
+  function clearTmp(save) { save.tmp = { dmg: 0, rate: 0, start: 0, weap: 0 }; }
+  function toMeta(save) {
+    var l = save.lv, ids = equipped(save), tm = tmpOf(save);
+    return {
+      start: l.start * NODES.start.per + (tm.start ? TMP_VAL.start : 0),
+      dmgMul: (1 + l.dmg * NODES.dmg.per) * (1 + (tm.dmg ? TMP_VAL.dmg : 0)),
+      rateMul: 1 + (tm.rate ? TMP_VAL.rate : 0),
+      weap: tm.weap ? 1 : 0,
+      hp: l.hp * NODES.hp.per, dur: l.dur * NODES.dur.per, blasts: ids
+    };
+  }
+
+  // points gagnés par partie
+  function earn(night, wavesCleared, win, flawless) {
+    var p = (wavesCleared * (4 + 0.12 * night) + (win ? 24 + 0.8 * night : 0)) * (night <= 10 ? 0.8 : 1);
+    if (flawless) p *= 1.5;
+    return Math.round(p);
+  }
+
+  function effectText(id, lv) {
+    if (id === 'start') return tr(lv > 1 ? 'eff.start.n' : 'eff.start.1', { n: lv });
+    if (id === 'dmg') return tr('eff.dmg', { n: Math.round(lv * NODES.dmg.per * 100) });
+    if (id === 'hp') return tr('eff.hp', { n: lv * NODES.hp.per });
+    var d = (lv * NODES.dur.per).toFixed(1); if (root.CreepI18n && root.CreepI18n.lang === 'fr') d = d.replace('.', ',');
+    return tr('eff.dur', { n: d });
+  }
+
+  function canBuyNode(save, id) {
+    var lv = save.lv[id];
+    return lv < NODES[id].max && save.pts >= nodeCost(id, lv);
+  }
+  function buyNode(save, id) {
+    var lv = save.lv[id];
+    if (lv >= NODES[id].max) return false;
+    var c = nodeCost(id, lv);
+    if (save.pts < c) return false;
+    save.pts -= c; save.lv[id] = lv + 1; return true;
+  }
+  function buyBlast(save, id) {
+    if (save.blasts[id] || save.pts < BLASTS[id].cost) return false;
+    save.pts -= BLASTS[id].cost; save.blasts[id] = 1;
+    migrate(save); if (save.loadout.length < MAX_BLASTS) save.loadout.push(id);
+    return true;
+  }
+
+  // trois cartes, rareté inégale : commune (+1 niveau), rare (+2), épique (+3 ou un blast)
+  var RARITY = [
+    { id: 'common', label: 'Commune', w: 60, n: 1 },
+    { id: 'rare',   label: 'Rare',    w: 30, n: 1 },
+    { id: 'epic',   label: 'Épique',  w: 10, n: 2 }
+  ];
+  function rollRarity(rnd) {
+    var r = rnd() * 100, acc = 0;
+    for (var i = 0; i < RARITY.length; i++) { acc += RARITY[i].w; if (r < acc) return RARITY[i]; }
+    return RARITY[0];
+  }
+  function rollCards(save, rnd) {
+    var cards = [], used = {}, guard = 0;
+    var lockedBlasts = BLAST_ORDER.filter(function (b) { return !save.blasts[b]; });
+    var openNodes = NODE_ORDER.filter(function (id) { return save.lv[id] < NODES[id].max; });
+    while (cards.length < 3 && guard++ < 60) {
+      var ra = rollRarity(rnd), card;
+      if (ra.id === 'epic' && lockedBlasts.length && rnd() < 0.5) {
+        var b = lockedBlasts[Math.floor(rnd() * lockedBlasts.length)];
+        card = { rarity: 'epic', kind: 'blast', id: b, n: 1 };
+      } else if (openNodes.length) {
+        var id = openNodes[Math.floor(rnd() * openNodes.length)];
+        card = { rarity: ra.id, kind: 'node', id: id, n: Math.min((save.night <= 10 ? 1 : ra.n), NODES[id].max - save.lv[id]) };
+      } else if (lockedBlasts.length) {
+        var b2 = lockedBlasts[Math.floor(rnd() * lockedBlasts.length)];
+        card = { rarity: 'epic', kind: 'blast', id: b2, n: 1 };
+      } else break;
+      var key = card.kind + ':' + card.id;
+      if (used[key]) continue;
+      used[key] = 1; cards.push(card);
+    }
+    return cards;
+  }
+  function applyCard(save, card) {
+    if (card.kind === 'blast') { save.blasts[card.id] = 1; migrate(save); if (save.loadout.length < MAX_BLASTS && save.loadout.indexOf(card.id) < 0) save.loadout.push(card.id); }
+    else save.lv[card.id] = Math.min(NODES[card.id].max, save.lv[card.id] + card.n);
+  }
+  function cardText(card, save) {
+    if (card.kind === 'blast') return { title: tr('blast.' + card.id + '.name'), sub: tr('card.unlock', { d: tr('blast.' + card.id + '.desc') }) };
+    var n = NODES[card.id], from = save.lv[card.id];
+    return { title: tr('node.' + card.id) + ' +' + card.n, sub: effectText(card.id, from) + ' → ' + effectText(card.id, from + card.n) };
+  }
+
+  root.CreepMeta = {
+    NODES: NODES, NODE_ORDER: NODE_ORDER, BLASTS: BLASTS, BLAST_ORDER: BLAST_ORDER, RARITY: RARITY,
+    MAX_BLASTS: MAX_BLASTS, migrate: migrate, equipped: equipped, toggleEquip: toggleEquip, nodeCost: nodeCost, freshSave: freshSave, toMeta: toMeta, earn: earn, effectText: effectText,
+    TMP_ORDER: TMP_ORDER, TMP: TMP, tmpOf: tmpOf, tmpCost: tmpCost, toggleTmp: toggleTmp, clearTmp: clearTmp, canBuyNode: canBuyNode, buyNode: buyNode, buyBlast: buyBlast, rollCards: rollCards, applyCard: applyCard, cardText: cardText
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = root.CreepMeta;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+/*#SECTION sim*/
+(function (root) {
+  'use strict';
+
+  var CFG = {
+    W: 540, H: 840, LANES: 3, LANE_W: 180,
+    TOP_Y: 100, BOTTOM: 160, REF_LEN: 580,
+    TOL: 45,            // tolérance de visée : un quart de couloir
+    SPEED: 620,         // vitesse max de l'escouade (px/s)
+    CAP: 150,           // nombre max de tireurs (équivalents niveau 1)
+    SLOTS: 12, ROW_W: 108, SLOT_W: [0, 18, 26, 34], WGT: [0, 1, 5, 25],  // fusion : 5 tireurs -> niv. 2 (x5), 5 niv. 2 -> niv. 3 (x25)
+    WAVES: 12, GAP: 2.4, GAP_EARLY: 3.2, CRATE_K: 16, WALL_K: 6, ENEMY_K: 1.1, EXO_K: 0.8, RANGE: 0.08, ELITE_HP: 4, BASE_HP: 40, WEAPON_TIME: 14,
+    N_COUNT: 0.078, N_HP: 0.18, N_EARLY: 0.12, FIRST_WAVE_AT: 3.5
+  };
+
+  var ENEMIES = {
+    swarm:  { hp: 3,  speed: 60,  dmg: 1, r: 9 },
+    runner: { hp: 3,  speed: 104, dmg: 1, r: 8 },
+    brute:  { hp: 38, speed: 34,  dmg: 6, r: 21 },
+    leaper: { hp: 14, speed: 90,  dmg: 1, r: 9 },
+    brood:  { hp: 160, speed: 26,  dmg: 2, r: 14 },
+    mite:   { hp: 3,  speed: 92,  dmg: 1, r: 6 },
+    cloner: { hp: 16, speed: 50,  dmg: 1, r: 10 },
+    titan:  { hp: 280, speed: 17, dmg: 14, r: 34 }
+  };
+
+  // valeurs par tireur
+  var WEAPONS = {
+    base:   { name: 'Fusil',        rate: 3,    dmg: 1, mult: { swarm: 1,    runner: 1,   brute: 1, titan: 0.5 } },
+    lance:  { name: 'Lance',        rate: 1.2,  dmg: 5, pierce: 6, mult: { swarm: 0.34, runner: 1,   brute: 2, titan: 0.55 } },
+    mortar: { name: 'Mortier',      rate: 1.5,  dmg: 3, splash: 58, ignoreBlock: true, mult: { swarm: 2,    runner: 0.5, brute: 1, mite: 2, titan: 0.35 } },
+    mg:     { name: 'Mitrailleuse', rate: 4.5,  dmg: 1, mult: { swarm: 1,    runner: 2,   brute: 0.5, titan: 0.4 } },
+    acid:   { name: 'Acide',        rate: 2.2,  dmg: 0.5, poison: true, mult: { swarm: 0.4, runner: 0.4, mite: 0.4, leaper: 0.4, cloner: 0.4, brute: 1, titan: 1 } }
+  };
+
+  var KIND_LABEL = { swarm: 'ESSAIM', runner: 'RAPIDES', brute: 'BRUTES', mixed: 'MIXTE', leap: 'BONDISSEURS', brood: 'COUVEUSES', clone: 'CLONEURS', titan: 'TITAN' };
+
+  // nombre de tireurs attendu au début de chaque vague si tous les murs sont brisés
+  var PATH = [1, 3, 5, 5, 8, 11, 22, 22, 26, 30, 34, 38];
+  // bonus réel de chaque vague ('-' = pas de mur réel)
+  var LOOT_TABLE = ['add', 'add', 'weapon', 'add', 'add', 'mult', 'weapon', 'add', 'add', 'upg', 'add', '-'];
+  var EXO = { leap: 3, brood: 6, clone: 5, titan: 6 };
+  var BLAST_CD = { mortar: 3, lance: 3, mg: 3, breaker: 4, box: 5 };
+
+  function expS(i) { return PATH[Math.min(i, PATH.length - 1)]; }
+
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      var t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+
+  function laneX(l) { return l * CFG.LANE_W + CFG.LANE_W / 2; }
+
+  function exo(base, k, nf) { return Math.max(1, Math.round(CFG.EXO_K * base * Math.sqrt(expS(k)) * Math.min(1.6, nf))); }
+
+  var PATTERNS = ['stream', 'pulse', 'surge', 'flank', 'elite'];
+  function pickPattern(kind, i, night, prev, rnd) {
+    var pool = [['stream', 2]];
+    if (i >= 2) pool.push(['pulse', 1.5]);
+    if (i >= 3) pool.push(['surge', 1.2]);
+    if (i >= 4 && night >= 2) pool.push(['flank', 1.1]);
+    if (i >= 5 && night >= 2 && (kind === 'swarm' || kind === 'mixed' || kind === 'leap')) pool.push(['elite', 1]);
+    pool = pool.filter(function (p) { return p[0] !== prev; });
+    var tw = 0; pool.forEach(function (p) { tw += p[1]; });
+    var r = rnd() * tw;
+    for (var j = 0; j < pool.length; j++) { r -= pool[j][1]; if (r < 0) return pool[j][0]; }
+    return 'stream';
+  }
+
+  // composition : liste de types + durée nominale ; puis un schéma temporel déforme les instants d'arrivée
+  function buildSpawns(kind, k, nf, rnd, pattern, lane) {
+    var L = [], i, e = expS(k), D = 6;
+    function add(t, type) { L.push({ t: t, type: type }); }
+    var sN = Math.max(4, Math.round(CFG.ENEMY_K * 4.5 * Math.pow(e, 0.8) * nf));
+    var rN = Math.max(4, Math.round(CFG.ENEMY_K * 2.6 * Math.pow(e, 0.72) * nf));
+    var bN = Math.max(1, Math.round(CFG.ENEMY_K * 0.35 * Math.pow(e, 0.7) * Math.min(1.6, nf)));
+    // escorte qui encaisse les tirs en tête (les tireurs visent l'ennemi le plus avancé) : tanks + essaim, devant les exotiques
+    function escort(Dd, frac) {
+      var tanks = k >= 3 ? Math.max(1, Math.round(bN * 0.6)) : 0, j;
+      for (j = 0; j < tanks; j++) add(j * 2, 'brute');
+      for (j = 0; j < Math.round(sN * 0.35); j++) add(rnd() * Dd * frac, 'swarm');
+    }
+    if (kind === 'swarm') {
+      D = sN / Math.max(3.2, sN / 9);
+      for (i = 0; i < sN; i++) add(rnd() * D, 'swarm');
+    } else if (kind === 'runner') {
+      D = rN / Math.max(3.6, rN / 8);
+      for (i = 0; i < rN; i++) add(rnd() * D, 'runner');
+    } else if (kind === 'brute') {
+      D = Math.max(4, bN * 2.8);
+      for (i = 0; i < bN; i++) add(i * 2.8, 'brute');
+      for (i = 0; i < Math.round(sN * 0.4); i++) add(0.5 + rnd() * D, 'swarm');
+    } else if (kind === 'titan') {
+      var nt = k >= 9 && nf > 1.6 ? 2 : 1; D = 8 + nt * 2;
+      add(0.3, 'titan');
+      for (i = 1; i < nt; i++) add(0.3 + i * 5, 'titan');
+      for (i = 0; i < Math.round(sN * 0.5); i++) add(1 + rnd() * D, 'swarm');
+    } else if (kind === 'leap') {
+      var nl = exo(1.6, k, nf); D = Math.max(6, nl * 1.3 + 3);
+      escort(D, 0.45);
+      for (i = 0; i < nl; i++) add(D * 0.45 + i * 1.1 + rnd() * 0.3, 'leaper');
+    } else if (kind === 'brood') {
+      var nb = exo(0.5, k, nf); D = Math.max(7, nb * 3 + 3);
+      escort(D, 0.4);
+      for (i = 0; i < nb; i++) add(D * 0.4 + i * 3 + rnd() * 0.4, 'brood');
+    } else if (kind === 'clone') {
+      var nc = exo(0.3, k, nf); D = Math.max(6, nc * 2.2 + 3);
+      escort(D, 0.4);
+      for (i = 0; i < nc; i++) add(D * 0.4 + i * 2.2 + rnd() * 0.4, 'cloner');
+    } else {
+      var sm = Math.round(sN * 0.55), q = Math.round(rN * 0.55);
+      D = Math.max(sm / Math.max(2.6, sm / 9), q / Math.max(2.8, q / 8) + 1);
+      for (i = 0; i < sm; i++) add(rnd() * D, 'swarm');
+      for (i = 0; i < q; i++) add(1 + rnd() * (D - 1), 'runner');
+      if (k >= 3) add(3, 'brute');
+    }
+    // schéma temporel
+    var P = 3 + Math.floor(rnd() * 2);
+    L.forEach(function (u) {
+      var x = Math.max(0, Math.min(1, u.t / D));
+      if (kind === 'leap' || kind === 'brood' || kind === 'clone' || kind === 'titan' || u.type === 'brute' || u.type === 'brood' || u.type === 'leaper' || u.type === 'cloner') return;
+      if (pattern === 'pulse') {
+        var g = Math.min(P - 1, Math.floor(x * P)), f = x * P - g;
+        u.t = g * (D / P) * 1.3 + f * (D / P) * 0.3;
+      } else if (pattern === 'surge') u.t = D * (1 - Math.pow(1 - x, 2.4));
+    });
+    L.sort(function (a, b2) { return a.t - b2.t; });
+    if (pattern === 'flank') {
+      var cut = Math.floor(L.length * 0.55), alt = lane === 1 ? (rnd() < 0.5 ? 0 : 2) : 1;
+      for (i = cut; i < L.length; i++) L[i].lane = alt;
+    } else if (pattern === 'elite') {
+      var ne = 1 + Math.floor(k / 4), picks = L.filter(function (u) { return u.type === 'swarm' || u.type === 'leaper'; });
+      for (i = 0; i < Math.min(ne, picks.length); i++) picks[Math.floor(rnd() * picks.length)].elite = true;
+    }
+    return L;
+  }
+
+  function makeSim(opts) {
+    opts = opts || {};
+    var night = opts.night || 1;
+    var rnd = mulberry32(opts.seed || (night * 7919 + 13));
+    var meta = opts.meta || {};
+    var effN = night <= 10 ? (night - 1) * CFG.N_EARLY : 9 * CFG.N_EARLY + (night - 10);
+    var nf = 1 + CFG.N_COUNT * effN;
+    var hpNight = 1 + CFG.N_HP * effN;
+    var H = opts.H || CFG.H, TOP = CFG.TOP_Y, BASE = H - CFG.BOTTOM, TOL = CFG.TOL;
+    var LEN = BASE - TOP, vs = LEN / CFG.REF_LEN, RANGE_Y = TOP + CFG.RANGE * LEN;
+
+    var sim = {
+      cfg: CFG, rangeY: TOP + CFG.RANGE * (H - CFG.BOTTOM - CFG.TOP_Y), H: H, TOP: TOP, BASE: BASE, night: night, t: 0, over: null,
+      squad: { x: CFG.W / 2, target: CFG.W / 2 },
+      shooters: [], nShooters: 1 + (meta.start || 0), comp: null,
+      baseHp: CFG.BASE_HP + (meta.hp || 0), baseMax: CFG.BASE_HP + (meta.hp || 0),
+      weaponTime: CFG.WEAPON_TIME + (meta.dur || 0), blasts: {}, burst: 0, wavesCleared: 0, blastsUsed: 0,
+      weapon: { id: 'base', t: 0 }, stock: { mortar: 0, mg: 0, lance: 0, acid: 0 }, stockQ: [],
+      dmgMul: meta.dmgMul || 1, rateMul: meta.rateMul || 1,
+      units: [], objs: [], fx: [], pending: [], inter: [],
+      waveIdx: -1, waveActive: null, nextWaveAt: CFG.FIRST_WAVE_AT,
+      kills: 0, leaks: 0, lootWon: 0, decoysHit: 0, shielded: 0, nid: 1, plan: [], maxShooters: 1 + (meta.start || 0)
+    };
+    (meta.blasts || []).forEach(function (id) { sim.blasts[id] = { cd: Math.max(0, BLAST_CD[id] - 1), max: BLAST_CD[id] }; });
+
+    // ---- plan des vagues ----
+    var kinds = ['swarm', 'runner', 'brute', 'mixed', 'leap', 'brood', 'clone', 'titan'];
+    var KW = { swarm: 1, runner: 1, brute: 1, mixed: 1, leap: 0.7, brood: 0.6, clone: 0.6, titan: 0.7 };
+    var prevKind = null, prevLane = -1, prevPat = '', i;
+    function isExo(k) { return k === 'leap' || k === 'brood' || k === 'clone' || k === 'titan'; }
+    for (i = 0; i < CFG.WAVES; i++) {
+      var kind;
+      if (i <= 1) kind = 'swarm';
+      else {
+        var pool = kinds.filter(function (k) {
+          if (k === prevKind) return false;
+          if (k === 'brute' && i < 4) return false;
+          if (k === 'mixed' && i < 3) return false;
+          if (EXO[k] && i < EXO[k]) return false;
+          if (isExo(k) && isExo(prevKind)) return false;
+          return true;
+        });
+        var tw = 0; pool.forEach(function (k) { tw += KW[k]; });
+        var r0 = rnd() * tw; kind = pool[pool.length - 1];
+        for (var pk = 0; pk < pool.length; pk++) { r0 -= KW[pool[pk]]; if (r0 < 0) { kind = pool[pk]; break; } }
+      }
+      var lane;
+      do { lane = Math.floor(rnd() * 3); } while (lane === prevLane);
+      var pat = pickPattern(kind, i, night, prevPat, rnd); prevPat = pat;
+      var spw = buildSpawns(kind, i, nf, rnd, pat, lane);
+      sim.plan.push({ i: i, kind: kind, lane: lane, pattern: pat, flankLane: pat === 'flank' ? spw[spw.length - 1].lane : -1, spawns: spw, loot: [], walls: [] });
+      prevKind = kind; prevLane = lane;
+    }
+
+    // ---- butin (caisses hors du couloir de la horde) et murs (dans le couloir) ----
+    var weaponFor = { swarm: 'mortar', runner: 'mg', brute: 'lance', leap: 'mg', brood: 'mortar', clone: 'mortar', titan: 'acid' };
+    var allW = ['mortar', 'mg', 'lance', 'acid'];
+    var lastW = [];
+    function pickWeapon(avoid) {
+      var hasT = sim.plan.some(function (q) { return q.kind === 'titan'; });
+      var pool = allW.filter(function (x) { return lastW.indexOf(x) < 0 && x !== avoid && (x !== 'acid' || hasT); });
+      if (!pool.length) pool = allW;
+      var wid = pool[Math.floor(rnd() * pool.length)];
+      lastW.push(wid); if (lastW.length > 2) lastW.shift();
+      return wid;
+    }
+    function vaultReward(i) {
+      var r = rnd();
+      if (r < 0.34) return { t: 'upg', id: 'dmg' };
+      if (r < 0.62) return { t: 'upg', id: 'rate' };
+      if (r < 0.82) return { t: 'add', n: 6 };
+      return { t: 'weapon', id: pickWeapon() };
+    }
+    sim.plan.forEach(function (w) {
+      var others = [0, 1, 2].filter(function (l) { return l !== w.lane; });
+      var laneA = others[rnd() < 0.5 ? 0 : 1];
+      var base = CFG.CRATE_K * expS(w.i) * nf * (w.i === 0 ? 0.6 : 1);
+      var slot = LOOT_TABLE[Math.min(w.i, LOOT_TABLE.length - 1)];
+      var reward = null, hpk = 1;
+      if (slot === 'add') reward = { t: 'add', n: w.i < 3 ? 2 : w.i < 7 ? 3 : 4 };
+      else if (slot === 'mult') { reward = { t: 'mult', m: 2 }; hpk = 0.8; }
+      else if (slot === 'weapon') {
+        var target = sim.plan[w.i + 2] ? sim.plan[w.i + 2].kind : 'mixed';
+        var wid = weaponFor[target] || pickWeapon();
+        if (rnd() < 0.4 && target !== 'titan') wid = pickWeapon(wid);
+        lastW.push(wid); if (lastW.length > 2) lastW.shift();
+        reward = { t: 'weapon', id: wid };
+      } else if (slot === 'upg') reward = { t: 'upg', id: rnd() < 0.5 ? 'dmg' : 'rate' };
+      else { reward = { t: 'add', n: 1 }; hpk = 0.5; }
+      w.loot.push({ off: 1 + rnd() * 2, lane: laneA, kind: 'crate', hp: Math.round(base * hpk), reward: reward });
+      // coffre blindé : très résistant, gros bonus, dans le 3e couloir -> choix : l'ouvrir ou défendre
+      var third = [0, 1, 2].filter(function (l) { return l !== w.lane && l !== laneA; })[0];
+      var hasVault = false;
+      if (w.i >= 3 && w.i <= 10 && !isExo(w.kind) && rnd() < 0.55) {
+        hasVault = true;
+        w.loot.push({ off: 2 + rnd() * 2, lane: third, kind: 'crate', heavy: true, hp: Math.round(base * 3.4), reward: vaultReward(w.i) });
+      }
+      var tn1 = sim.plan[w.i + 1] && sim.plan[w.i + 1].kind === 'titan', tn2 = sim.plan[w.i + 2] && sim.plan[w.i + 2].kind === 'titan';
+      var needAcid = (tn1 || tn2) && !(slot === 'weapon' && sim.plan[w.i + 2] && sim.plan[w.i + 2].kind === 'titan');
+      if (needAcid) {
+        w.loot.push({ off: hasVault ? 6 + rnd() : 3 + rnd() * 1.5, lane: hasVault ? laneA : third, kind: 'crate', hp: Math.round(base * 0.7), reward: { t: 'weapon', id: 'acid' } });
+      } else if ((w.i === 1 || w.i === 4 || w.i === 8 || w.i === 10) && slot !== 'weapon') {
+        w.loot.push({ off: hasVault ? 6 + rnd() : 3 + rnd() * 1.5, lane: hasVault ? laneA : third, kind: 'crate', hp: Math.round(base * 0.8), reward: { t: 'weapon', id: pickWeapon() } });
+      }
+      // mur : protège une partie de la horde
+      var exoW = isExo(w.kind);
+      if (w.i >= 2 && (exoW || rnd() < Math.min(0.8, 0.3 + 0.06 * w.i))) {
+        w.walls.push({ lane: w.lane, y: exoW ? TOP + 26 + rnd() * 30 * vs : TOP + 45 + rnd() * 95 * vs, hp: Math.round(CFG.WALL_K * expS(w.i) * nf * 0.8) });
+        if (w.i >= 7 && rnd() < 0.3) w.walls.push({ lane: w.lane, y: TOP + 170 + rnd() * 60 * vs, hp: Math.round(CFG.WALL_K * expS(w.i) * nf * 0.8) });
+      }
+    });
+
+    if (meta.weap) {
+      ['mortar', 'mg', 'lance'].concat(sim.plan.some(function (w) { return w.kind === 'titan'; }) ? ['acid'] : []).forEach(function (id) { sim.stock[id] = 1; sim.stockQ.push(id); });
+    }
+
+    // ---- escouade ----
+    function compose(n) {
+      var l1 = n, l2 = 0, l3 = 0;
+      while (l1 + l2 + l3 > CFG.SLOTS) {
+        if (l1 >= 5) { l1 -= 5; l2++; }
+        else if (l2 >= 5) { l2 -= 5; l3++; }
+        else break;
+      }
+      return { l1: l1, l2: l2, l3: l3 };
+    }
+    function layout() {
+      var c = compose(sim.nShooters), prev = sim.comp, items = [], j;
+      sim.comp = c;
+      for (j = 0; j < c.l3; j++) items.push(3);
+      for (j = 0; j < c.l2; j++) items.push(2);
+      for (j = 0; j < c.l1; j++) items.push(1);
+      var rows = [], cur = [], curW = 0;
+      items.forEach(function (lv) {
+        var wd = CFG.SLOT_W[lv];
+        if (cur.length && curW + wd > CFG.ROW_W) { rows.push(cur); cur = []; curW = 0; }
+        cur.push({ lv: lv, wd: wd }); curW += wd;
+      });
+      if (cur.length) rows.push(cur);
+      sim.shooters = [];
+      var y = 0;
+      rows.forEach(function (row) {
+        var tot = 0, mx = 0;
+        row.forEach(function (it) { tot += it.wd; if (it.wd > mx) mx = it.wd; });
+        var x = -tot / 2;
+        row.forEach(function (it) {
+          sim.shooters.push({ x: 0, y: 0, ox: x + it.wd / 2, oy: y + mx / 2, lvl: it.lv, wgt: CFG.WGT[it.lv], cd: rnd() * 0.3, flash: 0 });
+          x += it.wd;
+        });
+        y += mx * 0.92;
+      });
+      if (prev && (c.l2 > prev.l2 || c.l3 > prev.l3)) sim.fx.push({ k: 'merge', x: sim.squad.x, y: BASE + 46 });
+    }
+    function placeShooters() {
+      for (var j = 0; j < sim.shooters.length; j++) {
+        var s = sim.shooters[j];
+        s.x = Math.max(8, Math.min(CFG.W - 8, sim.squad.x + s.ox));
+        s.y = BASE + 26 + s.oy;
+      }
+    }
+    layout(); placeShooters();
+
+    function setShooters(n) {
+      n = Math.max(1, Math.min(CFG.CAP, Math.round(n)));
+      sim.nShooters = n; if (n > sim.maxShooters) sim.maxShooters = n;
+      layout(); placeShooters();
+    }
+
+    // ---- vagues et butin ----
+    function startWave() {
+      var idx = ++sim.waveIdx, w = sim.plan[idx];
+      sim.waveActive = { i: idx, kind: w.kind, lane: w.lane, next: 0, t0: sim.t, total: w.spawns.length, done: 0 };
+      w.loot.forEach(function (l) {
+        sim.pending.push({ at: sim.t + l.off, lane: l.lane, kind: l.kind, hp: l.hp, reward: l.reward, heavy: l.heavy });
+      });
+      w.walls.forEach(function (l) { spawnObj({ lane: l.lane, kind: 'wall', hp: l.hp, y: l.y }); });
+      sim.fx.push({ k: 'announce', kind: w.kind, lane: w.lane });
+    }
+
+    function mkUnit(type, wave, x0, y, hp, elite) {
+      var def = ENEMIES[type];
+      if (elite) hp = Math.ceil(hp * CFG.ELITE_HP);
+      var u = {
+        id: sim.nid++, type: type, lane: Math.max(0, Math.min(2, Math.floor(x0 / CFG.LANE_W))), x0: x0, x: x0, y: y, hp: hp, maxhp: hp,
+        speed: def.speed * vs * (elite ? 0.85 : 1), r: def.r * (elite ? 1.35 : 1), elite: !!elite, wave: wave, phase: rnd() * 6.28, flash: 0, dead: false, air: 0, stage: 0
+      };
+      if (type === 'leaper' && rnd() < 0.85) u.jumpAt = TOP + LEN * (0.06 + 0.16 * rnd());
+      sim.units.push(u);
+      return u;
+    }
+    function unitHp(type, wi) { return Math.max(1, Math.ceil(ENEMIES[type].hp * (1 + 0.03 * wi) * hpNight)); }
+    function spawnUnit(sp, wave) {
+      var ln = sp.lane !== undefined ? sp.lane : wave.lane;
+      mkUnit(sp.type, wave.i, laneX(ln) + (rnd() - 0.5) * 90, TOP, unitHp(sp.type, wave.i), sp.elite);
+    }
+
+    function spawnObj(p) {
+      var wall = p.kind === 'wall';
+      sim.objs.push({
+        id: sim.nid++, kind: p.kind, lane: p.lane, x: laneX(p.lane), y: p.y || TOP + 14,
+        hp: p.hp, maxhp: p.hp, speed: (wall ? 14 : (p.heavy ? 19 : 24)) * vs, reward: p.reward || null,
+        w: wall ? 124 : (p.heavy ? 130 : 100), h: wall ? 46 : (p.heavy ? 56 : 44), heavy: !!p.heavy, flash: 0, dead: false
+      });
+    }
+
+    function frontY(e) { return e.kind ? e.y + e.h / 2 : e.y; }
+
+    // test segment / rectangle (Liang-Barsky) : renvoie t d'entrée ou -1
+    function segRect(x0, y0, x1, y1, a, b, c, d) {
+      var dx = x1 - x0, dy = y1 - y0, t0 = 0, t1 = 1, p = [-dx, dx, -dy, dy], q = [x0 - a, c - x0, y0 - b, d - y0];
+      for (var k = 0; k < 4; k++) {
+        if (p[k] === 0) { if (q[k] < 0) return -1; }
+        else {
+          var r = q[k] / p[k];
+          if (p[k] < 0) { if (r > t1) return -1; if (r > t0) t0 = r; }
+          else { if (r < t0) return -1; if (r < t1) t1 = r; }
+        }
+      }
+      return t0;
+    }
+    function blocker(sx, sy, e) {
+      var best = null, bt = 2, j, o, t;
+      for (j = 0; j < sim.objs.length; j++) {
+        o = sim.objs[j];
+        if (o.dead || o.kind !== 'wall' || o === e) continue;
+        t = segRect(sx, sy, e.x, e.y, o.x - o.w / 2, o.y - o.h / 2, o.x + o.w / 2, o.y + o.h / 2);
+        if (t >= 0 && t < bt) { bt = t; best = o; }
+      }
+      return best ? { wall: best, t: bt } : null;
+    }
+
+    // priorité : ennemi visible > mur qui protège des ennemis > caisse > mur isolé
+    function pickTarget(s) {
+      var sx = s.x, best = null, by = -1, j, e, f, shield = null, sy = -1;
+      for (j = 0; j < sim.units.length; j++) {
+        e = sim.units[j];
+        if (e.dead || e.air > 0 || e.y < RANGE_Y || e.y <= Math.min(by, sy) || Math.abs(e.x - sx) > TOL) continue;
+        var b = blocker(sx, s.y, e);
+        if (b) { if (e.y > sy) { sy = e.y; shield = b.wall; } }
+        else if (e.y > by) { by = e.y; best = e; }
+      }
+      if (best) return best;
+      if (shield) return shield;
+      var bc = null, bcy = -1, bw = null, bwy = -1;
+      for (j = 0; j < sim.objs.length; j++) {
+        e = sim.objs[j]; if (e.dead) continue;
+        f = frontY(e);
+        if (Math.max(0, Math.abs(e.x - sx) - e.w / 2) > TOL) continue;
+        if (e.kind === 'crate') { if (f > bcy) { bcy = f; bc = e; } }
+        else if (f > bwy) { bwy = f; bw = e; }
+      }
+      return bc || bw;
+    }
+
+    function reward(o) {
+      var r = o.reward, key = '', col = 'upg', n = 0;
+      if (!r) return;
+      if (r.t === 'add') { setShooters(sim.nShooters + r.n); key = r.n > 1 ? 'loot.add.n' : 'loot.add.1'; n = r.n; col = 'add'; }
+      else if (r.t === 'mult') { setShooters((meta.start || 0) + Math.ceil((sim.nShooters - (meta.start || 0)) * r.m)); key = 'loot.mult'; n = sim.nShooters; col = 'mult'; }
+      else if (r.t === 'weapon') {
+        if (!(sim.stock[r.id] > 0) && sim.stockQ.indexOf(r.id) < 0) sim.stockQ.push(r.id);
+        sim.stock[r.id] = Math.min(3, (sim.stock[r.id] || 0) + 1);
+        key = 'loot.weapon'; col = r.id;
+      } else if (r.t === 'upg') {
+        if (r.id === 'dmg') { sim.dmgMul *= 1.25; key = 'loot.dmg'; }
+        else { sim.rateMul *= 1.2; key = 'loot.rate'; }
+      }
+      sim.lootWon++;
+      sim.fx.push({ k: 'loot', x: o.x, y: o.y, key: key, n: n, m: r.m, w: r.id, col: col });
+    }
+
+    function kill(e) {
+      if (e.dead) return;
+      e.dead = true;
+      if (e.kind) { sim.fx.push({ k: 'break', x: e.x, y: e.y, kind: e.kind, heavy: !!e.heavy }); if (e.kind === 'crate') reward(e); }
+      else {
+        sim.kills++; sim.fx.push({ k: 'die', x: e.x, y: e.y, type: e.type, r: e.r, elite: !!e.elite });
+        if (sim.waveActive && e.wave === sim.waveActive.i) sim.waveActive.done++;
+      }
+    }
+
+    function hit(e, d, w) {
+      if (e.dead || e.air > 0) return;
+      var m = e.type ? (w.mult[e.type] || 1) : 1;
+      e.hp -= d * m; e.flash = 0.07;
+      if (w.poison && !e.kind && e.maxhp >= 30) { e.pz = e.pz || { n: 0, t: 0 }; e.pz.n = Math.min(8, e.pz.n + 1); e.pz.t = 3.5; }
+      sim.fx.push({ k: 'hit', x: e.x, y: e.y, m: e.type ? m : 1, d: Math.round(d * m) });
+      if (e.hp <= 0) kill(e);
+    }
+
+    function shoot(s, tgt) {
+      var wid = sim.weapon.id, w = WEAPONS[wid], d = w.dmg * sim.dmgMul * s.wgt, j, e, all, hits = [];
+      s.flash = 0.06;
+      var ty = tgt.y, tx = tgt.x;
+      if (w.pierce) {
+        all = sim.units.concat(sim.objs).filter(function (q) {
+          if (q.dead || q.air > 0 || (!q.kind && q.y < RANGE_Y)) return false;
+          var half = q.kind ? q.w * 0.2 : q.r;
+          return Math.abs(q.x - tgt.x) <= 26 + half;
+        });
+        all.sort(function (a, b2) { return frontY(b2) - frontY(a); });
+        hits = all.slice(0, w.pierce);
+        sim.fx.push({ k: 'shot', w: wid, sx: s.x, sy: s.y, lv: s.lvl, tx: tgt.x, ty: ty, pierce: true });
+      } else if (w.splash) {
+        all = sim.units.concat(sim.objs);
+        for (j = 0; j < all.length; j++) {
+          e = all[j]; if (e.dead || e.air > 0 || (!e.kind && e.y < RANGE_Y)) continue;
+          var dx = e.x - tgt.x, dy = e.y - tgt.y;
+          if (Math.sqrt(dx * dx + dy * dy) <= w.splash + (e.r || 0)) hits.push(e);
+        }
+        sim.fx.push({ k: 'shot', w: wid, sx: s.x, sy: s.y, lv: s.lvl, tx: tgt.x, ty: ty });
+        sim.fx.push({ k: 'boom', x: tgt.x, y: ty, r: w.splash, w: wid });
+      } else {
+        var bl = tgt.kind === 'wall' ? null : blocker(s.x, s.y, tgt), real = tgt;
+        if (bl) {
+          real = bl.wall;
+          tx = s.x + (tgt.x - s.x) * bl.t; ty = s.y + (tgt.y - s.y) * bl.t;
+          sim.shielded++;
+        }
+        hits = [real];
+        sim.fx.push({ k: 'shot', w: wid, sx: s.x, sy: s.y, lv: s.lvl, tx: tx, ty: ty });
+      }
+      for (j = 0; j < hits.length; j++) hit(hits[j], d, w);
+    }
+
+    // ---- API ----
+    sim.setShooters = setShooters;
+    sim.setTarget = function (x) { sim.squad.target = Math.max(58, Math.min(CFG.W - 58, x)); };
+    function blastPower() { return (10 + 4 * sim.nShooters) * sim.dmgMul; }
+    sim.canBlast = function (id) {
+      var b = sim.blasts[id];
+      if (!b || b.cd > 0 || sim.over) return false;
+      if (id === 'breaker') return sim.objs.some(function (o) { return !o.dead && o.kind === 'wall'; });
+      return true;
+    };
+    sim.waveProgress = function () { var wa = sim.waveActive; return wa ? Math.min(0.99, wa.done / Math.max(1, wa.total)) : 0; };
+    sim.blastFrac = function (id) {
+      var b = sim.blasts[id]; if (!b) return 0;
+      if (b.cd <= 0) return 1;
+      return Math.min(0.99, (b.max - b.cd + sim.waveProgress()) / b.max);
+    };
+    sim.useWeapon = function (id) {
+      if (sim.over || !(sim.stock[id] > 0)) return false;
+      sim.stock[id]--;
+      if (sim.stock[id] <= 0) { var qi = sim.stockQ.indexOf(id); if (qi >= 0) sim.stockQ.splice(qi, 1); }
+      if (sim.weapon.id === id) sim.weapon.t += sim.weaponTime; else sim.weapon = { id: id, t: sim.weaponTime };
+      sim.fx.push({ k: 'weaponOn', id: id, x: sim.squad.x });
+      return true;
+    };
+    sim.fireBlast = function (id) {
+      if (!sim.canBlast(id)) return false;
+      var j, e, p = blastPower(), sx = sim.squad.x;
+      if (id === 'mortar') {
+        var lane = Math.max(0, Math.min(2, Math.floor(sx / CFG.LANE_W)));
+        for (j = 0; j < sim.units.length; j++) {
+          e = sim.units[j];
+          if (!e.dead && e.x >= lane * CFG.LANE_W && e.x < (lane + 1) * CFG.LANE_W) hit(e, p, WEAPONS.mortar);
+        }
+        sim.fx.push({ k: 'megaboom', lane: lane, x: laneX(lane) });
+      } else if (id === 'lance') {
+        for (j = 0; j < sim.units.length; j++) {
+          e = sim.units[j];
+          if (!e.dead && Math.abs(e.x - sx) <= 40 + e.r) hit(e, p * 1.5, WEAPONS.lance);
+        }
+        for (j = 0; j < sim.objs.length; j++) {
+          e = sim.objs[j];
+          if (!e.dead && Math.abs(e.x - sx) <= 40 + e.w / 2) hit(e, p * 3, WEAPONS.lance);
+        }
+        sim.fx.push({ k: 'megabeam', x: sx });
+      } else if (id === 'mg') {
+        sim.burst = 3.5;
+        sim.fx.push({ k: 'megamg', x: sx });
+      } else if (id === 'breaker') {
+        var wall = null;
+        for (j = 0; j < sim.objs.length; j++) {
+          e = sim.objs[j];
+          if (!e.dead && e.kind === 'wall' && (!wall || e.y > wall.y)) wall = e;
+        }
+        if (!wall) return false;
+        wall.hp = 0; kill(wall);
+        sim.fx.push({ k: 'megabreak', x: wall.x, y: wall.y });
+      } else if (id === 'box') {
+        var nk = sim.waveActive ? sim.waveActive.kind : (sim.plan[sim.waveIdx + 1] ? sim.plan[sim.waveIdx + 1].kind : 'mixed');
+        var wid = weaponFor[nk] || allW[Math.floor(rnd() * 3)];
+        sim.weapon = { id: wid, t: sim.weaponTime * 1.5 };
+        sim.fx.push({ k: 'loot', x: sx, y: BASE - 30, key: 'loot.on', w: wid, col: wid });
+      }
+      sim.blasts[id].cd = sim.blasts[id].max; sim.blastsUsed++;
+      sim.fx.push({ k: 'blast', id: id, x: sx });
+      return true;
+    };
+    function planInterlude(nextI) {
+      var np = sim.plan[nextI]; if (!np || nextI < 3) return;
+      var e = expS(nextI), n = Math.max(2, Math.round((0.8 + 0.7 * Math.sqrt(e)) * Math.min(1.5, nf))), j;
+      var gap = (nextI < 3 ? CFG.GAP_EARLY : CFG.GAP);
+      for (j = 0; j < n; j++) {
+        var type = 'swarm', r = rnd();
+        if (nextI >= 4 && r < 0.3) type = 'runner';
+        if (nextI >= 6 && j === 0 && rnd() < 0.5) type = 'brute';
+        var ln = Math.floor(rnd() * 3);
+        if (ln === np.lane && rnd() < 0.7) ln = (ln + 1 + Math.floor(rnd() * 2)) % 3;
+        sim.inter.push({ at: sim.t + rnd() * gap * 1.3, lane: ln, type: type, wi: nextI });
+      }
+    }
+    sim.upcoming = function (n) { return sim.plan.slice(sim.waveIdx + 1, sim.waveIdx + 1 + n); };
+
+    function updateUnit(u, dt) {
+      var def = ENEMIES[u.type], k;
+      if (u.flash > 0) u.flash -= dt;
+      if (u.pz) {
+        u.pz.t -= dt; u.hp -= u.pz.n * 0.011 * u.maxhp * dt;
+        if (u.pz.t <= 0) u.pz = null;
+        if (u.hp <= 0) { kill(u); return; }
+      }
+      u.y += u.speed * dt;
+      if (u.air > 0) {
+        u.air -= dt;
+        k = Math.max(0, 1 - u.air / (u.airT || 0.6));
+        u.x0 = u.jx0 + (u.jx1 - u.jx0) * k;
+        if (u.air <= 0) { u.air = 0; u.lane = u.jl; }
+      } else if (u.type === 'leaper' && u.jumpAt && u.y >= u.jumpAt) {
+        u.jumpAt = 0;
+        var nl = u.lane === 1 ? (rnd() < 0.5 ? 0 : 2) : 1;
+        u.jl = nl; u.jx0 = u.x0; u.jx1 = Math.max(24, Math.min(CFG.W - 24, u.x0 + (nl - u.lane) * CFG.LANE_W)); u.airT = 0.3; u.air = 0.3;
+        sim.fx.push({ k: 'jump', x: u.x, y: u.y, tx: u.jx1 });
+      } else if (u.type === 'brood') {
+        u.r = def.r + (26 - def.r) * Math.min(1, (u.y - TOP) / (0.30 * LEN));
+        u.lay = (u.lay || 1.2) - dt;
+        if (u.lay <= 0 && sim.units.length < 120) {
+          u.lay = 1.3;
+          mkUnit('mite', u.wave, Math.max(20, Math.min(CFG.W - 20, u.x0 + (rnd() - 0.5) * 30)), u.y + 6, unitHp('mite', u.wave));
+          sim.fx.push({ k: 'split', x: u.x, y: u.y });
+        }
+        if (u.y >= TOP + 0.30 * LEN) {
+          u.dead = true;
+          sim.fx.push({ k: 'brood', x: u.x, y: u.y });
+          for (var m = 0; m < 7; m++) mkUnit('mite', u.wave, Math.max(20, Math.min(CFG.W - 20, u.x0 + (m - 3) * 20)), u.y - 4 + (m % 2) * 8, unitHp('mite', u.wave));
+        }
+      } else if (u.type === 'cloner') {
+        while (u.stage < 3 && u.y >= TOP + LEN * [0.12, 0.25, 0.5][u.stage]) {
+          u.stage++;
+          if (sim.units.length < 90) {
+            var cl = u.lane === 1 ? (rnd() < 0.5 ? 0 : 2) : 1;
+            var cx = Math.max(24, Math.min(CFG.W - 24, u.x0 + (cl - u.lane) * CFG.LANE_W));
+            var c = mkUnit('cloner', u.wave, u.x0, u.y, u.hp);
+            c.maxhp = u.maxhp; c.stage = u.stage; c.speed = u.speed;
+            c.jx0 = u.x0; c.jx1 = cx; c.jl = cl; c.airT = 0.45; c.air = 0.45;
+            sim.fx.push({ k: 'split', x: u.x, y: u.y });
+          }
+        }
+      }
+      u.x = u.x0 + Math.sin(sim.t * 2.2 + u.phase) * 5;
+      if (u.y >= BASE && !u.dead) {
+        sim.baseHp -= def.dmg; sim.leaks += def.dmg;
+        sim.fx.push({ k: 'leak', x: u.x, dmg: def.dmg });
+        u.dead = true;
+        if (sim.waveActive && u.wave === sim.waveActive.i) sim.waveActive.done++;
+      }
+    }
+
+    sim.step = function (dt) {
+      if (sim.over) return;
+      sim.t += dt;
+      var j, o, s, n0;
+
+      var dx = sim.squad.target - sim.squad.x, mv = CFG.SPEED * dt;
+      sim.squad.x += Math.abs(dx) <= mv ? dx : (dx > 0 ? mv : -mv);
+      placeShooters();
+
+      if (!sim.waveActive && sim.waveIdx < CFG.WAVES - 1 && sim.t >= sim.nextWaveAt) startWave();
+      var wa = sim.waveActive;
+      if (wa) {
+        var spawns = sim.plan[wa.i].spawns;
+        while (wa.next < spawns.length && sim.t >= wa.t0 + spawns[wa.next].t) {
+          spawnUnit(spawns[wa.next], wa); wa.next++;
+        }
+      }
+      for (j = sim.pending.length - 1; j >= 0; j--) {
+        if (sim.t >= sim.pending[j].at) { spawnObj(sim.pending[j]); sim.pending.splice(j, 1); }
+      }
+
+      for (j = sim.inter.length - 1; j >= 0; j--) {
+        var it = sim.inter[j];
+        if (sim.t >= it.at) { mkUnit(it.type, -1, laneX(it.lane) + (rnd() - 0.5) * 90, TOP, unitHp(it.type, it.wi)); sim.inter.splice(j, 1); }
+      }
+      n0 = sim.units.length;
+      for (j = 0; j < n0; j++) { if (!sim.units[j].dead) updateUnit(sim.units[j], dt); }
+      for (j = 0; j < sim.objs.length; j++) {
+        o = sim.objs[j]; if (o.dead) continue;
+        o.y += o.speed * dt;
+        if (o.flash > 0) o.flash -= dt;
+        if (o.y - o.h / 2 >= BASE) { sim.fx.push({ k: 'lost', x: o.x, kind: o.kind }); o.dead = true; }
+      }
+
+      if (sim.weapon.id !== 'base') {
+        sim.weapon.t -= dt;
+        if (sim.weapon.t <= 0) { sim.weapon = { id: 'base', t: 0 }; sim.fx.push({ k: 'empty' }); }
+      }
+
+      if (sim.burst > 0) sim.burst -= dt;
+      var wp = WEAPONS[sim.weapon.id], period = 1 / (wp.rate * sim.rateMul * (sim.burst > 0 ? 3 : 1));
+      for (j = 0; j < sim.shooters.length; j++) {
+        s = sim.shooters[j];
+        if (s.flash > 0) s.flash -= dt;
+        s.cd -= dt;
+        if (s.cd > 0) continue;
+        var tgt = pickTarget(s);
+        if (!tgt) { s.cd = 0; continue; }
+        shoot(s, tgt);
+        s.cd += period;
+        if (s.cd < -period) s.cd = 0;
+      }
+
+      sim.units = sim.units.filter(function (q) { return !q.dead; });
+      sim.objs = sim.objs.filter(function (q) { return !q.dead; });
+
+      if (wa && wa.next >= sim.plan[wa.i].spawns.length) {
+        var alive = 0;
+        for (j = 0; j < sim.units.length; j++) if (sim.units[j].wave === wa.i) alive++;
+        if (alive === 0) {
+          sim.wavesCleared++;
+          Object.keys(sim.blasts).forEach(function (id) { var b = sim.blasts[id]; if (b.cd > 0) b.cd--; });
+          if (wa.i >= CFG.WAVES - 1) sim.over = 'win';
+          else { sim.nextWaveAt = sim.t + (wa.i < 3 ? CFG.GAP_EARLY : CFG.GAP); sim.waveActive = null; planInterlude(wa.i + 1); }
+        }
+      }
+
+      if (sim.baseHp <= 0) { sim.baseHp = 0; sim.over = 'lose'; }
+    };
+
+    return sim;
+  }
+
+  root.CreepSim = { BLAST_CD: BLAST_CD, makeSim: makeSim, CFG: CFG, ENEMIES: ENEMIES, WEAPONS: WEAPONS, KIND_LABEL: KIND_LABEL, laneX: laneX };
+  if (typeof module !== 'undefined' && module.exports) module.exports = root.CreepSim;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+/*#SECTION game*/
+function startGame() {
+(function () {
+  'use strict';
+  var S = window.CreepSim, CFG = S.CFG, WEAPONS = S.WEAPONS, KIND_LABEL = S.KIND_LABEL, laneX = S.laneX;
+  var W = CFG.W, LW = CFG.LANE_W, TOP = CFG.TOP_Y, H = CFG.H, BASE = H - CFG.BOTTOM, SQ_Y = BASE + 40;
+  var I = window.CreepI18n, t = I.t;
+  var FONT = '"Chakra Petch", "Trebuchet MS", sans-serif';
+
+  var C = {
+    bg: 0x0d0912, lane: 0x150e1f, laneOn: 0x23163a, line: 0x34244d, dim: 0x8d82a6, text: 0xece6f8,
+    swarm: 0xa6e22e, runner: 0xff8a3d, brute: 0xd24fd8, leaper: 0x2de2c4, brood: 0xff5fa0, mite: 0xff9cc4, cloner: 0xf5f58a,
+    squad: 0x4fc3ff, wall: 0x7d869b, gem: 0x58d3ff, crate: 0x8a9a3a,
+    gold: 0xffcf4a, red: 0xff4d5e,
+    lance: 0xbdeeff, mortar: 0xffa23a, mg: 0xffe066, acid: 0x8cff3a, base: 0xffffff
+  };
+  var WCOL = { base: C.base, lance: C.lance, mortar: C.mortar, mg: C.mg, acid: C.acid };
+
+  // hauteur logique : on exploite toute la place disponible, en largeur comme en hauteur
+  function calcH() {
+    var r = document.getElementById('stage').getBoundingClientRect();
+    if (!(r.width > 0 && r.height > 0)) return CFG.H;
+    return Math.max(700, Math.min(1060, Math.round(W * r.height / r.width)));
+  }
+  H = calcH(); BASE = H - CFG.BOTTOM; SQ_Y = BASE + 40;
+
+  var wrap = document.getElementById('stage');
+  var app = new PIXI.Application({
+    width: W, height: H, backgroundColor: C.bg, antialias: true,
+    resolution: Math.min(window.devicePixelRatio || 1, 2), autoDensity: true
+  });
+  wrap.appendChild(app.view);
+  app.view.style.touchAction = 'none';
+  ['contextmenu', 'selectstart', 'dragstart', 'gesturestart'].forEach(function (n) {
+    document.addEventListener(n, function (e) { e.preventDefault(); }, { passive: false });
+  });
+
+  function fit() {
+    var r = wrap.getBoundingClientRect();
+    var s = Math.min(r.width / W, r.height / H);
+    if (!(s > 0)) return;
+    app.view.style.width = Math.floor(W * s) + 'px';
+    app.view.style.height = Math.floor(H * s) + 'px';
+  }
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(wrap);
+  window.addEventListener('resize', fit);
+  fit();
+
+  // ---------- textures ----------
+  function tex(draw) {
+    var g = new PIXI.Graphics(); draw(g);
+    var t = app.renderer.generateTexture(g, { resolution: 2 });
+    g.destroy(); return t;
+  }
+  var TXC = {};
+  function TXo(k) {
+    var i = window.__IMG && window.__IMG[k];
+    if (!i) return null;
+    return TXC[k] || (TXC[k] = PIXI.Texture.from(i));
+  }
+  function iconUrl(name) { return window.__IMG && window.__IMG['icons/' + name] ? window.assetUrl('icons/' + name) : null; }
+  var T = {};
+  T.circle = tex(function (g) { g.lineStyle(3, 0x120a1c, 1); g.beginFill(0xffffff); g.drawCircle(0, 0, 16); g.endFill(); });
+  T.tri = tex(function (g) { g.lineStyle(3, 0x120a1c, 1); g.beginFill(0xffffff); g.drawPolygon([-16, -14, 16, -14, 0, 17]); g.endFill(); });
+  T.hex = tex(function (g) {
+    var p = []; for (var i = 0; i < 6; i++) { var a = Math.PI / 3 * i + Math.PI / 6; p.push(Math.cos(a) * 17, Math.sin(a) * 17); }
+    g.lineStyle(3, 0x120a1c, 1); g.beginFill(0xffffff); g.drawPolygon(p); g.endFill();
+  });
+  T.dia = tex(function (g) { g.lineStyle(3, 0x120a1c, 1); g.beginFill(0xffffff); g.drawPolygon([0, -18, 15, 0, 0, 18, -15, 0]); g.endFill(); });
+  T.sq = tex(function (g) { g.lineStyle(3, 0x120a1c, 1); g.beginFill(0xffffff); g.drawRoundedRect(-13, -13, 26, 26, 5); g.endFill(); });
+  T.dot = tex(function (g) { g.beginFill(0xffffff); g.drawCircle(0, 0, 8); g.endFill(); });
+  T.ring = tex(function (g) { g.lineStyle(4, 0xffffff, 1); g.drawCircle(0, 0, 32); });
+  T.px = tex(function (g) { g.beginFill(0xffffff); g.drawRect(0, 0, 8, 8); g.endFill(); });
+  T.grid = tex(function (g) {
+    g.beginFill(0x2a1c40, 0.55); g.drawRect(0, 0, 4, 4); g.endFill();
+    g.beginFill(0x000000, 0); g.drawRect(0, 0, LW, 90); g.endFill();
+  });
+
+  // ---------- scène ----------
+  var world = new PIXI.Container(); app.stage.addChild(world);
+  var bgSpr = null, bgKey = '';
+  var gBg = new PIXI.Graphics(); world.addChild(gBg);
+  function updateBg(night) {
+    var k = 'bg/battle' + (1 + Math.floor((night - 1) / 34) % 3), tx = TXo(k) || TXo('bg/battle1');
+    if (!tx) { if (bgSpr) { bgSpr.destroy(); bgSpr = null; bgKey = ''; } return; }
+    if (!bgSpr) { bgSpr = new PIXI.Sprite(tx); world.addChildAt(bgSpr, 0); }
+    bgSpr.texture = tx; var sc = Math.max(W / tx.width, H / tx.height);
+    bgSpr.scale.set(sc); bgSpr.x = (W - tx.width * sc) / 2; bgSpr.y = (H - tx.height * sc) / 2; bgKey = k;
+  }
+  var tiles = [];
+  for (var li = 0; li < 3; li++) {
+    var ts = new PIXI.TilingSprite(T.grid, LW - 8, BASE - TOP);
+    ts.x = li * LW + 4; ts.y = TOP; ts.alpha = 0.8; world.addChild(ts); tiles.push(ts);
+  }
+  var gBase = new PIXI.Graphics(); world.addChild(gBase);
+  var layObjs = new PIXI.Container(); world.addChild(layObjs);
+  var layUnits = new PIXI.Container(); world.addChild(layUnits);
+  var gBars = new PIXI.Graphics(); world.addChild(gBars);
+  var layFx = new PIXI.Container(); world.addChild(layFx);
+  var laySquad = new PIXI.Container(); world.addChild(laySquad);
+  var layHud = new PIXI.Container(); app.stage.addChild(layHud);
+
+  var gBand = new PIXI.Graphics(); laySquad.addChild(gBand);
+  var aim = null;
+  function aimDecor() {
+    var f = TXo('fx/aim_fill'), e = TXo('fx/aim_edge');
+    if (!f && !e) return null;
+    if (!aim) {
+      aim = { fill: f ? new PIXI.TilingSprite(f, 10, 10) : null, l: e ? new PIXI.TilingSprite(e, 10, 10) : null, r: e ? new PIXI.TilingSprite(e, 10, 10) : null, cap: TXo('fx/aim_cap') ? new PIXI.Sprite(TXo('fx/aim_cap')) : null, base: TXo('fx/aim_base') ? new PIXI.Sprite(TXo('fx/aim_base')) : null };
+      ['fill', 'l', 'r', 'cap', 'base'].forEach(function (k) { if (aim[k]) { laySquad.addChildAt(aim[k], 0); } });
+      if (aim.cap) aim.cap.anchor.set(0.5, 1); if (aim.base) aim.base.anchor.set(0.5, 0.5);
+    }
+    return aim;
+  }
+  var squad = [];
+  var squadX = W / 2;
+  var SOLD_H = [0, 46, 60, 72];
+  var LVS = [null, { s: 0.42, c: C.squad, ring: 0 }, { s: 0.68, c: 0x7fe0ff, ring: 0.42 }, { s: 0.98, c: C.gold, ring: 0.6 }];
+  function squadSprite(i) {
+    while (squad.length <= i) {
+      var b = new PIXI.Sprite(T.circle); b.anchor.set(0.5); laySquad.addChild(b);
+      var r = new PIXI.Sprite(T.ring); r.anchor.set(0.5); laySquad.addChild(r);
+      squad.push({ b: b, r: r });
+    }
+    return squad[i];
+  }
+
+  // ---------- HUD ----------
+  function mkText(str, size, color, weight, anchorX) {
+    var t = new PIXI.Text(str, { fontFamily: FONT, fontSize: size, fill: color, fontWeight: weight || '600', letterSpacing: 1 });
+    t.anchor.set(anchorX === undefined ? 0 : anchorX, 0);
+    return t;
+  }
+  var hNight = mkText('', 20, C.text, '700'); hNight.x = 10; hNight.y = 5; layHud.addChild(hNight);
+  var hWave = mkText('', 20, C.text, '700', 0.5); hWave.x = W / 2; hWave.y = 5; layHud.addChild(hWave);
+  var hKills = mkText('0', 20, C.dim, '700', 1); hKills.x = W - 10; hKills.y = 5; layHud.addChild(hKills);
+  var chips = new PIXI.Container(); chips.y = 32; layHud.addChild(chips);
+  var laneLabels = [];
+  for (var k = 0; k < 3; k++) {
+    var b0 = mkText('', 13, C.dim, '700', 0.5); b0.x = laneX(k); b0.y = 72; layHud.addChild(b0);
+    laneLabels.push({ tag: b0 });
+  }
+  var hWeapon = mkText('', 15, C.text, '700'); hWeapon.y = H - 62; hWeapon.x = 10; layHud.addChild(hWeapon);
+  var hUp = mkText('', 12, C.dim, '600', 1); hUp.x = W - 10; layHud.addChild(hUp);
+  var hSq = mkText('', 12, C.squad, '600', 1); hSq.x = W - 10; layHud.addChild(hSq);
+  var hHp = mkText('', 12, C.dim, '700'); hHp.x = 10; layHud.addChild(hHp);
+  var gHud = new PIXI.Graphics(); layHud.addChild(gHud);
+  function layoutHud() {
+    hWeapon.y = H - 62; hUp.y = H - 60; hSq.y = H - 42; hHp.y = H - 34;
+  }
+  layoutHud();
+
+  function glyph(kind, x, y, s) {
+    var c = new PIXI.Container(); c.x = x; c.y = y;
+    function add(tx, col, ox, sc) { var sp = new PIXI.Sprite(tx); sp.anchor.set(0.5); sp.tint = col; sp.x = ox; sp.scale.set(sc); c.addChild(sp); }
+    if (kind === 'swarm') add(T.circle, C.swarm, 0, s);
+    else if (kind === 'runner') add(T.tri, C.runner, 0, s);
+    else if (kind === 'brute') add(T.hex, C.brute, 0, s * 1.1);
+    else if (kind === 'leap') add(T.dia, C.leaper, 0, s);
+    else if (kind === 'brood') add(T.circle, C.brood, 0, s * 1.2);
+    else if (kind === 'clone') add(T.sq, C.cloner, 0, s);
+    else if (kind === 'titan') add(T.hex, 0xff5a3a, 0, s * 1.25);
+    else { add(T.circle, C.swarm, -13, s * 0.7); add(T.tri, C.runner, 0, s * 0.7); add(T.hex, C.brute, 13, s * 0.75); }
+    return c;
+  }
+
+  // aperçu de vague : les vrais sprites des types présents (les plus nombreux d'abord), formes géométriques en repli
+  function waveSkins(w, x, y) {
+    var cnt = {}, order = [];
+    w.spawns.forEach(function (sp) { if (!cnt[sp.type]) { cnt[sp.type] = 0; order.push(sp.type); } cnt[sp.type]++; });
+    order.sort(function (a, b) { return cnt[b] - cnt[a]; });
+    order = order.slice(0, 3);
+    var tex = order.map(function (ty) { return TXo('sprites/' + (ty === 'leaper' ? 'leaper' : ty === 'brood' ? 'brood1' : ty === 'titan' ? 'boss' : ty)); });
+    if (tex.some(function (q) { return !q; })) return glyph(w.kind, x, y, 0.55);
+    var c = new PIXI.Container(), step = 28; c.x = x; c.y = y;
+    order.forEach(function (ty, i) {
+      var q = tex[i], sp = new PIXI.Sprite(q); sp.anchor.set(0.5);
+      sp.scale.set(Math.min(30, 26 * (ty === 'brute' || ty === 'brood' || ty === 'titan' ? 1.15 : 1)) / Math.max(q.width, q.height));
+      sp.x = (i - (order.length - 1) / 2) * step; c.addChild(sp);
+    });
+    return c;
+  }
+
+  var chipKey = '';
+  function rebuildChips(sim) {
+    var key = sim.waveIdx + ':' + (sim.waveActive ? 1 : 0);
+    if (key === chipKey) return; chipKey = key;
+    chips.removeChildren().forEach(function (c) { c.destroy({ children: true }); });
+    var list = sim.upcoming(3);
+    list.forEach(function (w, i) {
+      var c = new PIXI.Container(); c.x = 8 + i * 174;
+      var g = new PIXI.Graphics();
+      g.beginFill(0x1d132b); g.lineStyle(1.5, i === 0 ? C.red : C.line, 1); g.drawRoundedRect(0, 0, 166, 34, 8); g.endFill();
+      c.addChild(g);
+      var ln = mkText('C' + (w.lane + 1) + (w.flankLane >= 0 ? '›' + (w.flankLane + 1) : ''), w.flankLane >= 0 ? 13 : 15, i === 0 ? C.red : C.text, '700'); ln.x = 10; ln.y = 7; c.addChild(ln);
+      c.addChild(waveSkins(w, w.flankLane >= 0 ? 98 : 72, 17));
+      var cnt = mkText('×' + w.spawns.length, 15, C.text, '700', 1); cnt.x = 156; cnt.y = 7; c.addChild(cnt);
+      chips.addChild(c);
+    });
+    if (!list.length) {
+      var tl = mkText(t('hud.last'), 14, C.dim, '600'); tl.y = 8; tl.x = 10; chips.addChild(tl);
+    }
+  }
+
+  // ---------- pool particules ----------
+  var parts = [], free = [];
+  function spr(tx) {
+    var s = free.pop();
+    if (!s) { s = new PIXI.Sprite(tx); s.anchor.set(0.5); layFx.addChild(s); }
+    s.texture = tx; s.visible = true; s.rotation = 0; s.alpha = 1; s.blendMode = PIXI.BLEND_MODES.NORMAL;
+    s.anchor.set(0.5);
+    return s;
+  }
+  function emit(tx, x, y, vx, vy, life, sc0, sc1, tint, add) {
+    if (parts.length > 420) return;
+    var s = spr(tx); s.x = x; s.y = y; s.tint = tint; s.scale.set(sc0);
+    if (add) s.blendMode = PIXI.BLEND_MODES.ADD;
+    parts.push({ s: s, vx: vx, vy: vy, life: life, max: life, a: sc0, b: sc1 });
+  }
+  function burst(x, y, n, col, speed, life, sc) {
+    for (var i = 0; i < n; i++) {
+      var a = Math.random() * 6.283, v = speed * (0.3 + Math.random() * 0.7);
+      emit(T.dot, x, y, Math.cos(a) * v, Math.sin(a) * v, life * (0.6 + Math.random() * 0.6), sc, 0.05, col, true);
+    }
+  }
+  function ringFx(x, y, r, col, life) {
+    var s = spr(T.ring); s.x = x; s.y = y; s.tint = col; s.blendMode = PIXI.BLEND_MODES.ADD;
+    var sc0 = 0.2, sc1 = r / 32;
+    parts.push({ s: s, vx: 0, vy: 0, life: life, max: life, a: sc0, b: sc1, ring: true });
+    s.scale.set(sc0);
+  }
+  function tracer(x0, y0, x1, y1, col, wid, life) {
+    var s = spr(T.px); s.tint = col; s.blendMode = PIXI.BLEND_MODES.ADD;
+    var dx = x1 - x0, dy = y1 - y0, len = Math.sqrt(dx * dx + dy * dy);
+    s.anchor.set(0, 0.5); s.x = x0; s.y = y0; s.rotation = Math.atan2(dy, dx);
+    s.scale.set(len / 8, wid / 8);
+    parts.push({ s: s, vx: 0, vy: 0, life: life, max: life, a: 0, b: 0, line: true, wx: wid });
+  }
+  // projectile sprite : file du tireur vers la cible (les sprites pointent vers le haut)
+  function projFx(name, x0, y0, x1, y1, life, h, tint) {
+    var tx = TXo('sprites/' + name); if (!tx || parts.length > 400) return;
+    var dx = x1 - x0, dy = y1 - y0, s = spr(tx);
+    s.x = x0; s.y = y0; s.rotation = Math.atan2(dy, dx) + Math.PI / 2; s.tint = tint || 0xffffff;
+    var sc = h / tx.height; s.scale.set(sc);
+    parts.push({ s: s, vx: dx / life, vy: dy / life, life: life, max: life, a: sc, b: sc, proj: true });
+  }
+  // sprite d'effet : taille en px, apparition différée, grossit puis s'efface ; ancré sur le décor (défile à vy)
+  function fxPop(name, x, y, size, life, delay, grow, add, vy, a0) {
+    var tx = TXo('fx/' + name); if (!tx || parts.length > 400) return;
+    var s = spr(tx), sc = size / Math.max(tx.width, tx.height);
+    s.x = x; s.y = y; s.tint = 0xffffff; s.visible = false; s.scale.set(sc * (1 / grow)); if (add) s.blendMode = PIXI.BLEND_MODES.ADD;
+    parts.push({ s: s, vx: 0, vy: vy || 0, life: life + (delay || 0), max: life, delay: delay || 0, a: sc * grow, b: sc, pop: true, al: a0 === undefined ? 1 : a0, rot: (Math.random() - 0.5) * 0.6 });
+    s.rotation = parts[parts.length - 1].rot;
+  }
+  function flash(x, y, w, h, tint, life, al) {
+    var s = spr(T.px); s.tint = tint; s.blendMode = PIXI.BLEND_MODES.ADD; s.x = x; s.y = y; s.scale.set(w / 8, h / 8); s.alpha = al;
+    parts.push({ s: s, vx: 0, vy: 0, life: life, max: life, a: 0, b: 0, box: true, al: al });
+  }
+  function floatText(str, x, y, col, size, life, vy) {
+    var t = mkText(str, size || 17, col, '700', 0.5); t.x = x; t.y = y; layFx.addChild(t);
+    life = life || 1.3;
+    var pe = { s: t, vx: 0, vy: vy === undefined ? -38 : vy, life: life, max: life, a: 1, b: 1, text: true }; parts.push(pe); return pe;
+  }
+  var numCount = 0;
+  var hintAt = 0;
+  function updateParts(dt) {
+    for (var i = parts.length - 1; i >= 0; i--) {
+      var p = parts[i]; p.life -= dt;
+      if (p.pop && p.life > p.max) { p.s.visible = false; continue; }
+      if (p.pop) p.s.visible = true;
+      if (p.life <= 0) {
+        if (p.num) numCount--;
+        if (p.text) { layFx.removeChild(p.s); p.s.destroy(); }
+        else { p.s.visible = false; free.push(p.s); }
+        parts.splice(i, 1); continue;
+      }
+      var k = Math.min(1, p.life / p.max);
+      p.s.x += p.vx * dt; p.s.y += p.vy * dt;
+      if (p.text) p.s.alpha = Math.min(1, k * 2);
+      else if (p.box) { p.s.alpha = p.al * k; }
+      else if (p.line) { p.s.alpha = k; p.s.scale.y = p.wx * k / 8; }
+      else if (p.pop) { p.s.scale.set(p.b + (p.a - p.b) * k); p.s.alpha = p.al * Math.min(1, k * 2.2); }
+      else if (p.proj) { p.s.alpha = k > 0.25 ? 1 : k * 4; }
+      else if (p.ring) { p.s.scale.set(p.b + (p.a - p.b) * k); p.s.alpha = k; }
+      else { p.s.scale.set(p.b + (p.a - p.b) * k); p.s.alpha = Math.min(1, k * 1.5); }
+    }
+  }
+
+  // ---------- entités ----------
+  var uSpr = {}, oView = {};
+  var UCOL = { swarm: C.swarm, runner: C.runner, brute: C.brute, leaper: C.leaper, brood: C.brood, mite: C.mite, cloner: C.cloner, titan: 0xff5a3a };
+  var UTEX = { swarm: T.circle, runner: T.tri, brute: T.hex, leaper: T.dia, brood: T.circle, mite: T.circle, cloner: T.sq, titan: T.hex };
+  function unitSpriteName(u) {
+    if (u.type === 'titan') return 'boss';
+    if (u.type === 'leaper') return u.air > 0 ? 'leaper_jump' : 'leaper';
+    if (u.type === 'brood') return u.r < 17 ? 'brood1' : u.r < 22 ? 'brood2' : 'brood3';
+    return u.type;
+  }
+  function colOfType(t) { return UCOL[t] || C.brute; }
+
+  function rewardText(r) {
+    return '';
+  }
+  function shortReward(r) {
+    return r.t === 'weapon' ? t('ws.' + r.id).toUpperCase() : r.t === 'add' ? '+' + r.n : r.t === 'mult' ? '×' + r.m : r.id === 'dmg' ? t('rw.dmg') : t('rw.rate');
+  }
+  function rewardIcon(r) { return r.t === 'weapon' ? r.id : r.t === 'add' ? 'add' : r.t === 'mult' ? 'mult' : r.id === 'dmg' ? 'dmg' : 'rate'; }
+  function stroked(t) { t.style.stroke = 0x0d0912; t.style.strokeThickness = 4; t.style.lineJoin = 'round'; return t; }
+  function makeObjView(o) {
+    var c = new PIXI.Container(); c.x = o.x; c.y = o.y;
+    var g = new PIXI.Graphics(), label = null, hp, sp = null, ic = null;
+    if (o.kind === 'wall') {
+      var wt = TXo('sprites/wall1');
+      if (wt) { sp = new PIXI.Sprite(wt); sp.anchor.set(0.5); sp.width = o.w + 14; sp.height = o.h + 18; }
+      else {
+        g.beginFill(0x3a4152); g.lineStyle(3, C.wall, 1); g.drawRoundedRect(-o.w / 2, -o.h / 2, o.w, o.h, 4); g.endFill();
+        g.lineStyle(2, 0x555e74, 1);
+        for (var x = -o.w / 2 + 20; x < o.w / 2 - 10; x += 26) { g.moveTo(x, -o.h / 2 + 3); g.lineTo(x, o.h / 2 - 3); }
+      }
+    } else {
+      // une caisse dédiée par type de récompense ; la caisse neutre garde une icône superposée (tireurs, dégâts, cadence)
+      var rw = o.reward || {}, cname = o.heavy ? 'crate_vault' : rw.t === 'mult' ? 'crate_gold' : rw.t === 'weapon' ? 'crate_' + rw.id : 'crate';
+      var ct = TXo('sprites/' + cname) || TXo('sprites/crate'), itx = cname === 'crate' ? TXo('icons/' + rewardIcon(o.reward)) : null;
+      if (ct) {
+        sp = new PIXI.Sprite(ct); sp.anchor.set(0.5); sp.x = -22; sp.scale.set((o.heavy ? 80 : 58) / Math.max(ct.width, ct.height));
+        if (itx) { ic = new PIXI.Sprite(itx); ic.anchor.set(0.5); ic.x = -22; ic.y = 2; ic.scale.set(24 / Math.max(itx.width, itx.height)); }
+      } else {
+        var rc = o.reward.t === 'weapon' ? WCOL[o.reward.id] : (o.reward.t === 'add' || o.reward.t === 'mult') ? C.squad : C.gem;
+        g.beginFill(o.heavy ? 0x4a2a20 : 0x3b4220); g.lineStyle(o.heavy || (o.reward && o.reward.t === 'mult') ? 5 : 3, o.heavy ? C.red : (o.reward && o.reward.t === 'mult' ? C.gold : C.crate), 1); g.drawRoundedRect(-o.w / 2, -o.h / 2, o.w, o.h, 6); g.endFill();
+        g.lineStyle(2, 0x10131c, 1); g.beginFill(rc); g.drawCircle(-o.w / 2 + 20, 0, 9); g.endFill();
+      }
+      label = stroked(mkText(shortReward(o.reward), o.reward.t === 'weapon' ? 11 : 15, 0xe8efc8, '700', 0.5)); label.x = 27; label.y = -19;
+    }
+    hp = stroked(mkText(String(Math.ceil(o.hp)), o.kind === 'wall' ? 17 : 15, o.kind === 'wall' ? C.text : C.gold, '700', 0.5));
+    if (o.kind === 'wall') { hp.x = 0; hp.y = -10; } else { hp.x = 27; hp.y = 1; }
+    c.addChild(g); if (sp) c.addChild(sp); if (ic) c.addChild(ic); if (label) c.addChild(label); c.addChild(hp);
+    layObjs.addChild(c);
+    return { c: c, hp: hp, last: Math.ceil(o.hp), o: o, sp: o.kind === 'wall' ? sp : null, st: 1 };
+  }
+
+  // ---------- état de jeu et sauvegarde ----------
+  var M = window.CreepMeta, BL = M.BLASTS;
+  var SAVE_KEY = 'creep.save.v2';
+  var sim = null, state = 'menu', shake = 0, hurt = 0, lastLane = -1, save = M.freshSave();
+  var cardsPending = false, treeFrom = 'menu';
+  function $(id) { return document.getElementById(id); }
+  function parseSave(o0) {
+    if (!o0 || typeof o0 !== 'object' || !(o0.v === 2 || o0.v === 3) || !o0.lv) return null;
+    var sv = M.freshSave();
+    Object.keys(o0).forEach(function (k) { if (k !== 'lv' && k !== 'blasts' && k !== 'loadout' && k !== 'game') sv[k] = o0[k]; });
+    delete sv.loadout;
+    Object.keys(sv.lv).forEach(function (k) { if (typeof o0.lv[k] === 'number') sv.lv[k] = Math.max(0, Math.min(M.NODES[k].max, Math.floor(o0.lv[k]))); });
+    if (o0.blasts && typeof o0.blasts === 'object') sv.blasts = o0.blasts;
+    if (Array.isArray(o0.loadout)) sv.loadout = o0.loadout.filter(function (b) { return sv.blasts[b]; });
+    if (!(sv.night >= 1)) sv.night = 1;
+    if (!(sv.pts >= 0)) sv.pts = 0;
+    M.migrate(sv);
+    return sv;
+  }
+  try {
+    var raw = localStorage.getItem(SAVE_KEY);
+    if (raw) { var sv0 = parseSave(JSON.parse(raw)); if (sv0) save = sv0; }
+  } catch (e) {}
+  function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} }
+
+  function updateTags() {
+    $('nightTag').textContent = t('ui.night', { n: save.night });
+    $('ptsTag').textContent = t('ui.pts', { n: save.pts });
+  }
+  function setView(v) { document.body.classList.toggle('homeview', v === 'home' || v === 'options' || v === 'rules'); var ov = $('overlay'); ov.hidden = false; ov.dataset.view = v; var c = ov.querySelector('.card'); if (c) c.scrollTop = 0; }
+
+  // ---------- options ----------
+  var OPT_KEY = 'creep.opts', opts = { sfx: 80, music: 60, vibe: 1, nums: 1 };
+  try { var ro = JSON.parse(localStorage.getItem(OPT_KEY) || 'null'); if (ro) Object.keys(opts).forEach(function (k) { if (typeof ro[k] === 'number') opts[k] = ro[k]; }); } catch (e) {}
+  function saveOpts() { try { localStorage.setItem(OPT_KEY, JSON.stringify(opts)); } catch (e) {} }
+  window.sfx = function (id, o) {
+    if (!opts.sfx) return; o = o || {};
+    try { var a = new Audio('assets/sfx/' + id + '.mp3'); a.volume = Math.min(1, (o.vol === undefined ? 1 : o.vol) * opts.sfx / 100); a.playbackRate = o.rate || 1; a.addEventListener('error', function () {}); var pr = a.play(); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {}
+  };
+  function buzz(ms) { if (opts.vibe && navigator.vibrate) { try { navigator.vibrate(ms); } catch (e) {} } }
+  document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('button, .filebtn')) window.sfx('click'); }, true);
+
+  // ---------- accueil ----------
+  var introPlayed = false, introAnims = [], backTo = 'home';
+  var LG = ['lgP', 'lgC1', 'lgC2', 'lgC3', 'lgW'], LGK = ['ui/logo_plate', 'ui/logo_claw1', 'ui/logo_claw2', 'ui/logo_claw3', 'ui/logo_word'];
+  function logoReady() { LG.forEach(function (id, i) { $(id).src = window.assetUrl(LGK[i]); }); }
+  // ---------- PWA : hors ligne + mise à jour ----------
+  var BUILD = (document.querySelector('meta[name="build"]') || {}).content || 'dev';
+  function showVer() { $('optVer').textContent = t('opt.version') + ' ' + BUILD; }
+  var updReg = null, updTimer = 0;
+  function showUpd(msg, withBtn) { $('updT').textContent = msg; $('updB').hidden = !withBtn; $('updB').textContent = t('pwa.apply'); $('upd').hidden = false; }
+  $('updB').addEventListener('click', function () { var w = updReg && updReg.waiting; if (w) w.postMessage('SKIP_WAITING'); else location.reload(); });
+  function tryShowUpd() { // pas pendant un combat : on attend l'accueil / le menu
+    if (!updReg || !updReg.waiting) return;
+    if (state === 'play' || state === 'pause' || state === 'tip') return;
+    showUpd(t('pwa.update'), true);
+  }
+  if ('serviceWorker' in navigator && /^https:|^http:\/\/(localhost|127\.)/.test(location.href)) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js').then(function (reg) {
+        updReg = reg;
+        var watch = function (w) { if (!w) return; w.addEventListener('statechange', function () {
+          if (w.state === 'installed') { if (navigator.serviceWorker.controller) tryShowUpd(); else { showUpd(t('pwa.offline'), false); setTimeout(function () { $('upd').hidden = true; }, 3500); } }
+        }); };
+        watch(reg.installing); reg.addEventListener('updatefound', function () { watch(reg.installing); });
+        tryShowUpd();
+        var chk = function () { if (navigator.onLine) reg.update().catch(function () {}); };
+        document.addEventListener('visibilitychange', function () { if (!document.hidden) chk(); });
+        setInterval(chk, 30 * 60 * 1000);
+        setInterval(tryShowUpd, 2000);
+      }).catch(function () {});
+      var reloaded = false, hadCtl = !!navigator.serviceWorker.controller;
+      navigator.serviceWorker.addEventListener('controllerchange', function () { if (reloaded || !hadCtl) return; reloaded = true; location.reload(); });
+    });
+  }
+  function fitUI() {
+    var uz = Math.max(1, Math.min(1.3, Math.min(window.innerWidth / 390, window.innerHeight / 760)));
+    document.documentElement.style.setProperty('--uz', uz.toFixed(3));
+  }
+  window.addEventListener('resize', fitUI); window.addEventListener('orientationchange', fitUI); fitUI();
+  function logoFinal() { introAnims.forEach(function (a) { try { a.cancel(); } catch (e) {} }); introAnims = []; $('logoBox').style.transform = ''; LG.forEach(function (id) { var e = $(id); e.style.opacity = '1'; e.style.clipPath = ''; e.style.transform = ''; e.style.filter = ''; }); $('homeBtns').style.opacity = '1'; $('flash').style.opacity = '0'; }
+  function playIntro() {
+    var still = !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) && $('logoBox').animate;
+    if (!still) { logoFinal(); return; }
+    var box = $('logoBox'), H = window.innerHeight, fl = $('flash'), hb = $('homeBtns');
+    var E = { fill: 'both' };
+    function A(el, kf, o) { var a = el.animate(kf, Object.assign({ fill: 'both' }, o)); introAnims.push(a); return a; }
+    LG.forEach(function (id) { $(id).style.opacity = '0'; });
+    hb.style.opacity = '0';
+    function shake(amp, ms, at) { A(box, [{ transform: 'translate(0,14vh) scale(1.28)' }, { transform: 'translate(' + amp + 'px,calc(14vh + ' + (-amp) + 'px)) scale(1.28)' }, { transform: 'translate(' + (-amp) + 'px,calc(14vh + ' + amp * 0.6 + 'px)) scale(1.28)' }, { transform: 'translate(' + amp * 0.5 + 'px,14vh) scale(1.28)' }, { transform: 'translate(0,14vh) scale(1.28)' }], { duration: ms, delay: at }); }
+    function flash(at, op) { /* flashs blancs supprimés */ }
+    A(box, [{ transform: 'translate(0,14vh) scale(1.28)' }, { transform: 'translate(0,14vh) scale(1.28)' }], { duration: 2300 });
+    // 1) la plaque tombe
+    var P = $('lgP');
+    A(P, [{ opacity: 1, transform: 'translateY(-' + H + 'px) rotate(-7deg)' }, { opacity: 1, transform: 'translateY(0) rotate(0)', offset: 0.78, easing: 'cubic-bezier(.4,0,1,.6)' }, { opacity: 1, transform: 'translateY(-14px) rotate(0.6deg)', offset: 0.88 }, { opacity: 1, transform: 'translateY(0) rotate(0)' }], { duration: 620 });
+    flash(480, 0.12);
+    // 2) trois coups de griffes
+    [1, 2, 3].forEach(function (n, i) {
+      var at = 760 + i * 190, c = $('lgC' + n);
+      A(c, [{ opacity: 1, clipPath: 'inset(0 0 100% 0)', filter: 'brightness(3.2)' }, { opacity: 1, clipPath: 'inset(0 0 0% 0)', filter: 'brightness(1.8)', offset: 0.6 }, { opacity: 1, clipPath: 'inset(0 0 0% 0)', filter: 'brightness(1)' }], { duration: 300, delay: at, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      flash(at, 0.28);
+    });
+    // 3) le mot s'écrase dessus
+    var W = $('lgW');
+    A(W, [{ opacity: 1, transform: 'translateY(-' + H * 0.8 + 'px) scale(2.2)' }, { opacity: 1, transform: 'translateY(0) scale(1)', offset: 0.8, easing: 'cubic-bezier(.5,0,1,.5)' }, { opacity: 1, transform: 'translateY(4px) scale(1.04,0.94)', offset: 0.9 }, { opacity: 1, transform: 'translateY(0) scale(1)' }], { duration: 480, delay: 1500 });
+    flash(1500 + 400, 0.5); shake(9, 360, 1900);
+    // 4) le logo rétrécit, l'écran de départ apparaît
+    var sh = A(box, [{ transform: 'translate(0,14vh) scale(1.28)' }, { transform: 'translate(0,0) scale(1)' }], { duration: 520, delay: 2400, easing: 'cubic-bezier(.6,0,.3,1)' });
+    A(hb, [{ opacity: 0, transform: 'translateY(24px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 450, delay: 2800 });
+    sh.onfinish = function () { logoFinal(); };
+  }
+  function showHome(intro) {
+    state = 'home'; document.body.classList.add('homeview'); updateTags();
+    var prog = save.runs > 0 || save.night > 1 || save.pts > 0;
+    $('homeContinue').hidden = !prog;
+    $('homeContinue').textContent = t('home.continue', { n: save.night });
+    $('homeNew').textContent = t('home.new'); $('homeNew').classList.toggle('alt', prog); $('homeNew').dataset.armed = '';
+    $('homeNew').className = prog ? 'btn alt' : 'btn';
+    logoReady(); setView('home');
+    if (intro && !introPlayed) { introPlayed = true; playIntro(); } else logoFinal();
+  }
+  function applyBg() { /* le fond d'accueil est appliqué par CSS (variable --u-bg_home) */ }
+  $('homeContinue').addEventListener('click', function () { showMenu(); });
+  $('homeNew').addEventListener('click', function () {
+    var prog = save.runs > 0 || save.night > 1 || save.pts > 0, b = $('homeNew');
+    if (prog && b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = t('home.newconfirm'); b.classList.add('danger'); setTimeout(function () { if (b.dataset.armed === '1') { b.dataset.armed = ''; b.textContent = t('home.new'); b.classList.remove('danger'); } }, 3500); return; }
+    if (prog) { var keep = save.tmp; save = M.freshSave(); persist(); }
+    showMenu();
+  });
+  $('homeArsenal').addEventListener('click', function () { showTree('home'); });
+  $('homeRules').addEventListener('click', function () { openRules('home'); });
+  $('homeOpts').addEventListener('click', function () { openOptions('home'); });
+  $('menuHome').addEventListener('click', function () { showHome(false); });
+  function goBack() { if (backTo === 'menu') showMenu(); else if (backTo === 'pause') setView('pause'); else showHome(false); }
+
+  // ---------- règles ----------
+  var RULE_IMG = { 1: 'rules/r1', 3: 'rules/r3', 4: 'rules/r4', 5: 'rules/r5', 7: 'rules/r7', 8: 'rules/r8', 9: 'rules/r9' };
+  function openRules(from) {
+    backTo = from; var box = $('rulesBody'); box.textContent = '';
+    for (var i = 1; i <= 9; i++) {
+      var d = document.createElement('div'); d.className = 'rl';
+      var h = document.createElement('h3'); h.textContent = t('rl.' + i + '.t'); d.appendChild(h);
+      if (RULE_IMG[i] && window.__IMG && window.__IMG[RULE_IMG[i]]) { var im = document.createElement('img'); im.src = window.assetUrl(RULE_IMG[i]); im.alt = ''; im.draggable = false; d.appendChild(im); }
+      var p = document.createElement('p'); p.textContent = t('rl.' + i + '.d'); d.appendChild(p); box.appendChild(d);
+    }
+    setView('rules');
+  }
+  $('rulesBack').addEventListener('click', goBack);
+
+  // ---------- options + sauvegarde ----------
+  function setMsg(k, p) { $('optMsg').textContent = k ? t(k, p) : ''; }
+  function syncOpts() {
+    $('optSfx').value = opts.sfx; $('optMusic').value = opts.music;
+    ['optSfx', 'optMusic'].forEach(function (id) { $(id).style.setProperty('--p', $(id).value + '%'); });
+    $('optVibe').setAttribute('aria-checked', opts.vibe ? 'true' : 'false'); $('optNums').setAttribute('aria-checked', opts.nums ? 'true' : 'false');
+    Array.prototype.forEach.call(document.querySelectorAll('.seg button'), function (b) { b.setAttribute('aria-pressed', b.dataset.lang === I.lang ? 'true' : 'false'); });
+  }
+  function openOptions(from) { backTo = from; syncOpts(); showVer(); setMsg(''); $('saveBox').hidden = true; $('saveApply').hidden = true; setView('options'); }
+  $('optSfx').addEventListener('input', function () { opts.sfx = +this.value; this.style.setProperty('--p', this.value + '%'); saveOpts(); });
+  $('optSfx').addEventListener('change', function () { window.sfx('click'); });
+  $('optMusic').addEventListener('input', function () { opts.music = +this.value; this.style.setProperty('--p', this.value + '%'); saveOpts(); });
+  $('optVibe').addEventListener('click', function () { opts.vibe = opts.vibe ? 0 : 1; syncOpts(); saveOpts(); buzz(30); });
+  Array.prototype.forEach.call(document.querySelectorAll('.seg button'), function (b) {
+    b.addEventListener('click', function () { I.setLang(b.dataset.lang); applyStatic(); syncOpts(); });
+  });
+  $('optNums').addEventListener('click', function () { opts.nums = opts.nums ? 0 : 1; syncOpts(); saveOpts(); });
+  $('optTut').addEventListener('click', function () { tutSeen = {}; try { localStorage.removeItem(TUT_KEY); } catch (e) {} setMsg('opt.tutdone'); });
+  $('optBack').addEventListener('click', goBack);
+  function saveText() { var o = JSON.parse(JSON.stringify(save)); o.game = 'zerg-control'; return JSON.stringify(o); }
+  function saveName() { return 'zerg-control-nuit' + save.night + '.json'; }
+  $('saveShare').addEventListener('click', function () {
+    var txt = saveText(), file = null;
+    try { file = new File([txt], saveName(), { type: 'application/json' }); } catch (e) {}
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: 'Zerg Control' }).then(function () { setMsg('opt.ok.export'); }, function () {});
+      return;
+    }
+    try {
+      var url = URL.createObjectURL(new Blob([txt], { type: 'application/json' })), a = document.createElement('a');
+      a.href = url; a.download = saveName(); document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 4000); setMsg('opt.ok.dl');
+    } catch (e) { $('saveBox').hidden = false; $('saveBox').value = txt; $('saveBox').select(); setMsg('opt.copyfail'); }
+  });
+  $('saveCopy').addEventListener('click', function () {
+    var txt = saveText(), box = $('saveBox'); box.hidden = false; box.value = txt; $('saveApply').hidden = true;
+    var ok = false;
+    try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(txt).then(function () { setMsg('opt.ok.copy'); }, function () { setMsg('opt.copyfail'); box.select(); }); return; } } catch (e) {}
+    box.focus(); box.select(); try { ok = document.execCommand('copy'); } catch (e) {} setMsg(ok ? 'opt.ok.copy' : 'opt.copyfail');
+  });
+  function importText(txt) {
+    var sv = null; try { sv = parseSave(JSON.parse(String(txt).trim())); } catch (e) {}
+    if (!sv) { setMsg('opt.bad'); return false; }
+    save = sv; persist(); updateTags(); setMsg('opt.ok.import', { n: save.night }); return true;
+  }
+  $('savePaste').addEventListener('click', function () { var box = $('saveBox'); box.hidden = false; box.value = ''; box.placeholder = t('opt.paste.hint'); $('saveApply').hidden = false; box.focus(); });
+  $('saveApply').addEventListener('click', function () { if (importText($('saveBox').value)) { $('saveBox').hidden = true; $('saveApply').hidden = true; } });
+  $('saveFile').addEventListener('change', function () {
+    var f = this.files && this.files[0], inp = this; if (!f) return;
+    var r = new FileReader(); r.onload = function () { importText(r.result); inp.value = ''; }; r.onerror = function () { setMsg('opt.bad'); }; r.readAsText(f);
+  });
+
+  function showMenu() {
+    state = 'menu'; document.body.classList.remove('homeview'); updateTags();
+    var first = save.runs === 0;
+    $('menuTitle').textContent = first ? t('menu.title1') : t('ui.night', { n: save.night });
+    $('menuLead').textContent = first ? t('menu.lead1')
+      : t('menu.lead2', { best: Math.max(0, save.best - 1), wins: save.wins, runs: save.runs, flawless: save.flawless });
+    $('playBtn').textContent = first ? t('menu.play1') : t('menu.play', { n: save.night });
+    setView('menu');
+  }
+
+  function clearWorld() {
+    Object.keys(uSpr).forEach(function (id) { uSpr[id].destroy(); delete uSpr[id]; });
+    Object.keys(oView).forEach(function (id) { oView[id].c.destroy({ children: true }); delete oView[id]; });
+    parts.forEach(function (p) { if (p.text) { layFx.removeChild(p.s); p.s.destroy(); } else { p.s.visible = false; free.push(p.s); } });
+    parts = []; chipKey = ''; numCount = 0;
+  }
+
+  // ---------- rangée de pouvoirs : armes en stock + méga blasts, avec jauge de recharge ----------
+  var WG = { lance: '↑', mortar: '●', mg: '⋮', acid: '☣' }, WSHORT = null;
+  var BICON = { mortar: 'mega_mortar', lance: 'mega_lance', mg: 'mega_burst', breaker: 'breaker', box: 'box' };
+  var powKey = '', powList = [];
+  var BLOCK = [];
+  // 4 emplacements fixes : blasts équipés ; une arme ramassée prend la place libre, sinon celle du blast à la plus longue recharge
+  function powerSlots() {
+    var ids = M.BLAST_ORDER.filter(function (id) { return sim.blasts[id]; }), slots = [];
+    ids.forEach(function (id) { slots.push({ blast: id }); });
+    while (slots.length < M.MAX_BLASTS) slots.push({ blast: null });
+    slots.forEach(function (p, i) { p.i = i; });
+    return slots;
+  }
+  // armes : chaque arme ramassée prend d'abord un bouton vide, puis un blast en recharge,
+  // puis se superpose à un bouton d'arme déjà occupé, enfin au blast le plus lent à recharger
+  var hostOf = {}, forced = {};
+  function weaponList() {
+    var wl = sim.stockQ.slice();
+    if (sim.weapon.id !== 'base' && wl.indexOf(sim.weapon.id) < 0) wl.push(sim.weapon.id);
+    return wl;
+  }
+  function hostedAt(i, wl) { return wl.filter(function (id) { return hostOf[id] === i; }); }
+  function assignWeapons() {
+    var wl = weaponList(), i, id;
+    Object.keys(hostOf).forEach(function (k) {
+      if (wl.indexOf(k) < 0) { delete hostOf[k]; delete forced[k]; return; }
+      var sl = powList[hostOf[k]];
+      if (!forced[k] && sl.blast && sim.blasts[sl.blast].cd <= 0) delete hostOf[k]; // le blast est revenu : on libère le bouton
+    });
+    wl.forEach(function (w) {
+      if (hostOf[w] !== undefined) return;
+      var pick = -1, bestC = 1e9, bestCd = -1;
+      for (i = 0; i < powList.length && pick < 0; i++) if (!powList[i].blast && !hostedAt(i, wl).length) pick = i;
+      for (i = 0; i < powList.length && pick < 0; i++) if (powList[i].blast && sim.blasts[powList[i].blast].cd > 0 && !hostedAt(i, wl).length) pick = i;
+      if (pick < 0) for (i = 0; i < powList.length; i++) { var c = hostedAt(i, wl).length; if (c > 0 && c < bestC) { bestC = c; pick = i; } }
+      if (pick < 0) { forced[w] = true; for (i = 0; i < powList.length; i++) if (powList[i].blast && BL[powList[i].blast].cd > bestCd) { bestCd = BL[powList[i].blast].cd; pick = i; } }
+      hostOf[w] = pick;
+    });
+    return wl;
+  }
+  function weaponNow() { return sim.weapon.id !== 'base' || sim.stockQ.length > 0; }
+  function setIcon(el, name, fallback) {
+    el.g.textContent = '';
+    var u = name && iconUrl(name);
+    if (u) { var im = document.createElement('img'); im.className = 'ic'; im.src = u; im.alt = ''; im.draggable = false; el.g.appendChild(im); }
+    else el.g.textContent = fallback || '';
+  }
+  function buildPowers() {
+    var box = $('blasts'); box.textContent = ''; powList = powerSlots(); hostOf = {}; forced = {};
+    powList.forEach(function (p, i) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'blast none';
+      var f = document.createElement('i'); f.className = 'fill';
+      var g1 = document.createElement('span'); g1.className = 'bg';
+      var n1 = document.createElement('span'); n1.className = 'bn';
+      var s1 = document.createElement('span'); s1.className = 'bs';
+      var k1 = document.createElement('span'); k1.className = 'bk'; k1.textContent = String(i + 1);
+      b.append(f, g1, n1, s1, k1);
+      b.addEventListener('click', function () { doPower(p); });
+      box.appendChild(b); p.el = { b: b, f: f, g: g1, n: n1, s: s1, last: '', mode: '' };
+    });
+    box.style.visibility = 'visible';
+  }
+  function doPower(p) {
+    if (state !== 'play' || !sim) return;
+    var wl = assignWeapons(), ready = hostedAt(p.i, wl).filter(function (id) { return sim.stock[id] > 0; }), ok = false;
+    if (ready.length) ok = sim.useWeapon(ready[0]);
+    else if (p.blast && !hostedAt(p.i, wl).length) ok = sim.fireBlast(p.blast);
+    if (ok) updatePowers(true);
+  }
+  function updatePowers(force) {
+    var wl = assignWeapons(), firstFree = -1;
+    for (var q = 0; q < powList.length; q++) if (!powList[q].blast) { firstFree = q; break; }
+    for (var i = 0; i < powList.length; i++) {
+      var p = powList[i], el = p.el, st = '', cls, frac = 0, mode, icon = null, name = '', fb = '';
+      var hosted = hostedAt(i, wl), rdy = hosted.filter(function (id) { return sim.stock[id] > 0; });
+      if (hosted.length) {
+        var wid = rdy[0] || hosted[0], act = sim.weapon.id === wid;
+        mode = 'w' + wid; icon = wid; name = t('ws.' + wid); fb = WG[wid];
+        if (act) { frac = Math.max(0, Math.min(1, sim.weapon.t / sim.weaponTime)); st = Math.ceil(sim.weapon.t) + ' s' + (sim.stock[wid] > 0 ? ' ×' + sim.stock[wid] : ''); cls = 'blast wpn active'; }
+        else { frac = 1; st = '×' + sim.stock[wid]; cls = 'blast wpn ready'; }
+        if (hosted.length > 1) st += ' +' + (hosted.length - 1);
+      } else if (p.blast) {
+        var bl = sim.blasts[p.blast];
+        mode = 'b' + p.blast; icon = BICON[p.blast]; name = t('blast.' + p.blast + '.short'); fb = BL[p.blast].glyph;
+        frac = sim.blastFrac(p.blast);
+        if (bl.cd > 0) { st = t('pw.waves', { n: bl.cd }); cls = 'blast pwr cool'; }
+        else if (sim.canBlast(p.blast)) { st = t('pw.ready'); cls = 'blast pwr ready'; }
+        else { st = t('pw.nowall'); cls = 'blast pwr idle'; }
+      } else if (!wl.length && i === firstFree) { mode = 'we'; cls = 'blast wpn empty'; name = t('pw.weapon'); st = '×0'; }
+      else { mode = 'none'; cls = 'blast none'; }
+      var key = mode + cls + st + Math.round(frac * 50);
+      if (force || el.last !== key) {
+        if (el.mode !== mode) { el.mode = mode; setIcon(el, icon, fb); el.n.textContent = name; }
+        el.last = key; el.b.className = cls; el.s.textContent = st; el.f.style.height = Math.round(frac * 100) + '%';
+      }
+    }
+  }
+
+  function applyH(nh) {
+    if (nh === H) return;
+    H = nh; BASE = H - CFG.BOTTOM; SQ_Y = BASE + 40;
+    app.renderer.resize(W, H);
+    for (var q = 0; q < 3; q++) tiles[q].height = BASE - TOP;
+    layoutHud(); drawBg(); fit();
+  }
+
+  function startRun() {
+    clearWorld();
+    applyH(calcH());
+    updateBg(save.night); drawBg();
+    sim = window.sim = S.makeSim({ H: H, night: save.night, seed: save.night * 7919 + 13 + Math.floor(Math.random() * 1e6), meta: M.toMeta(save) });
+    M.clearTmp(save); persist();
+    state = 'play'; lastLane = -1; squadX = sim.squad.x;
+    $('overlay').hidden = true;
+    updateTags();
+    powKey = ''; buildPowers(); updatePowers(true);
+  }
+  window.startRun = startRun;
+
+  // ---------- fin de partie, cartes, arsenal ----------
+  function rarLabel(r) { return t('rar.' + r); }
+  function renderCards(cards) {
+    var box = $('cards'); box.textContent = '';
+    cards.forEach(function (card) {
+      var t0 = M.cardText(card, save);
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'card-pick'; b.dataset.rarity = card.rarity;
+      var r = document.createElement('span'); r.className = 'rar'; r.textContent = rarLabel(card.rarity);
+      var cu = iconUrl(card.kind === 'blast' ? BICON[card.id] : card.id);
+      if (cu) { var ci = document.createElement('img'); ci.className = 'ic cardic'; ci.src = cu; ci.alt = ''; ci.draggable = false; b.appendChild(ci); }
+      var h = document.createElement('span'); h.className = 'ct'; h.textContent = t0.title;
+      var s = document.createElement('span'); s.className = 'cs'; s.textContent = t0.sub;
+      b.append(r, h, s);
+      b.addEventListener('click', function () {
+        if (!cardsPending) return;
+        cardsPending = false;
+        M.applyCard(save, card); persist();
+        Array.prototype.forEach.call(box.children, function (c) { c.disabled = true; if (c !== b) c.classList.add('off'); else c.classList.add('chosen'); });
+        // une fois la récompense choisie : il ne reste que Arsenal / nuit suivante
+        ['resTitle', 'resLead', 'resStats', 'resPts', 'cardsBox'].forEach(function (id) { $(id).hidden = true; });
+        $('resActions').hidden = false;
+        updateTags();
+      });
+      box.appendChild(b);
+    });
+  }
+
+  function endRun() {
+    var win = sim.over === 'win';
+    state = win ? 'win' : 'lose';
+    var flawless = win && sim.leaks === 0;
+    var earned = M.earn(sim.night, sim.wavesCleared, win, flawless);
+    save.pts += earned; save.runs++;
+    if (win) { save.wins++; if (flawless) save.flawless++; save.night = sim.night + 1; if (save.night > save.best) save.best = save.night; }
+    persist(); updateTags();
+    $('resTitle').textContent = win ? t(flawless ? 'res.win.flawless' : 'res.win') : t('res.lose');
+    $('resLead').textContent = win
+      ? (flawless ? t('res.lead.flawless') : t('res.lead.win', { n: Math.ceil(sim.baseHp) }))
+      : t('res.lead.lose', { a: Math.max(1, sim.waveIdx + 1), b: CFG.WAVES });
+    $('resStats').textContent = '';
+    [[sim.kills, t('res.kills')], [sim.maxShooters, t('res.maxShooters')], [sim.leaks, t('res.leaks')], [sim.lootWon, t('res.crates')], [sim.blastsUsed, t('res.blasts')]].forEach(function (p) {
+      var sp = document.createElement('span'), bb = document.createElement('b'); bb.textContent = p[0]; sp.append(bb, ' ' + p[1]); $('resStats').appendChild(sp);
+    });
+    $('resPts').textContent = t(flawless ? 'res.pts.flawless' : 'res.pts', { n: earned });
+    var cards = win ? M.rollCards(save, Math.random) : [];
+    cardsPending = cards.length > 0;
+    ['resTitle', 'resLead', 'resStats', 'resPts'].forEach(function (id) { $(id).hidden = false; });
+    $('cardsBox').hidden = !cardsPending;
+    $('resActions').hidden = cardsPending;
+    if (cardsPending) { renderCards(cards); $('cardsHint').textContent = t('res.pick'); }
+    $('resNext').textContent = t(win ? 'res.next.win' : 'res.next.lose', { n: save.night });
+    setView('result');
+  }
+
+  function nameWithIcon(icon, name, glyphFb) {
+    var b = document.createElement('b'), u = iconUrl(icon);
+    if (u) { var im = document.createElement('img'); im.className = 'ic sm'; im.src = u; im.alt = ''; im.draggable = false; b.appendChild(im); }
+    else if (glyphFb) b.appendChild(document.createTextNode(glyphFb + '  '));
+    b.appendChild(document.createTextNode(name));
+    return b;
+  }
+  function renderTree() {
+    $('treePts').textContent = t('ui.pts', { n: save.pts });
+    var box = $('treeList'); box.textContent = '';
+    function mk(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; }
+    function bigNode(icon, glyph, name, right) {
+      var row = mk('div', 'node big'), ic = mk('div', 'nIcon'), u = icon ? iconUrl(icon) : null, body = mk('div', 'nBody');
+      if (u) { var im = document.createElement('img'); im.src = u; im.alt = ''; im.draggable = false; ic.appendChild(im); } else ic.textContent = glyph || '';
+      var head = mk('div', 'nHead'); var b = mk('b', '', name); head.append(b, mk('span', 'lvl', right));
+      body.appendChild(head); row.append(ic, body); box.appendChild(row);
+      return body;
+    }
+    box.appendChild(mk('h3', 'sub', t('tmp.title')));
+    box.appendChild(mk('p', 'hintp', t('tmp.hint')));
+    M.TMP_ORDER.forEach(function (id) {
+      var on = !!M.tmpOf(save)[id], c = M.tmpCost(id, save.night);
+      var body = bigNode(null, M.TMP[id].glyph, t('tmp.' + id), t('tmp.once'));
+      var line = mk('div', 'nRow'); line.appendChild(mk('span', 'eff', t('tmp.' + id + '.d')));
+      var btn = mk('button', 'buy' + (on ? ' on' : ''), on ? t('tmp.cancel') : t('ui.pts', { n: c })); btn.type = 'button';
+      btn.disabled = !on && save.pts < c;
+      btn.addEventListener('click', function () { if (M.toggleTmp(save, id)) { persist(); updateTags(); renderTree(); } });
+      line.appendChild(btn); body.appendChild(line);
+    });
+    box.appendChild(mk('h3', 'sub', t('tree.perm')));
+    M.NODE_ORDER.forEach(function (id) {
+      var n = M.NODES[id], lv = save.lv[id], full = lv >= n.max, cost = M.nodeCost(id, lv);
+      var body = bigNode(id, '', t('node.' + id), t('tree.lvl', { a: lv, b: n.max }));
+      var meter = mk('div', 'meter'); var fill = mk('i'); fill.style.width = (lv / n.max * 100) + '%'; meter.appendChild(fill); body.appendChild(meter);
+      var line = mk('div', 'nRow');
+      line.appendChild(mk('span', 'eff', lv ? M.effectText(id, lv) : t('tree.none')));
+      var btn = mk('button', 'buy', full ? t('tree.max') : t('ui.pts', { n: cost })); btn.type = 'button';
+      btn.disabled = full || save.pts < cost;
+      btn.addEventListener('click', function () { if (M.buyNode(save, id)) { persist(); updateTags(); renderTree(); } });
+      line.appendChild(btn); body.appendChild(line);
+    });
+    box.appendChild(mk('h3', 'sub', t('tree.blasts') + ' · ' + t('tree.loadout', { n: M.equipped(save).length, m: M.MAX_BLASTS })));
+    M.BLAST_ORDER.forEach(function (id) {
+      var bd = BL[id], own = !!save.blasts[id];
+      var body = bigNode(BICON[id], bd.glyph, t('blast.' + id + '.name'), t('tree.recharge', { n: bd.cd }));
+      var line = mk('div', 'nRow'); line.appendChild(mk('span', 'eff', t('blast.' + id + '.desc')));
+      var eq = M.equipped(save).indexOf(id) >= 0, full = M.equipped(save).length >= M.MAX_BLASTS;
+      var btn = mk('button', 'buy' + (own && eq ? ' on' : ''), own ? t(eq ? 'tree.unequip' : 'tree.equip') : t('ui.pts', { n: bd.cost })); btn.type = 'button';
+      btn.disabled = own ? (!eq && full) : save.pts < bd.cost;
+      btn.addEventListener('click', function () {
+        if (own) { if (M.toggleEquip(save, id)) { persist(); renderTree(); } }
+        else if (M.buyBlast(save, id)) { persist(); updateTags(); renderTree(); }
+      });
+      line.appendChild(btn); body.appendChild(line);
+    });
+  }
+  function showTree(from) { treeFrom = from; document.body.classList.remove('homeview'); renderTree(); setView('tree'); $('resetBtn').textContent = t('tree.reset'); $('resetBtn').dataset.armed = ''; }
+
+  // ---------- entrées ----------
+  function laneFromEvent(ev) {
+    var r = app.view.getBoundingClientRect();
+    var x = (ev.clientX - r.left) / r.width * W;
+    return Math.max(0, Math.min(2, Math.floor(x / LW)));
+  }
+  var drag = null, keys = {};
+  function xFromEvent(ev) { var r = app.view.getBoundingClientRect(); return (ev.clientX - r.left) / r.width * W; }
+  app.view.addEventListener('pointerdown', function (ev) {
+    if (state !== 'play') return;
+    if (ev.pointerType === 'mouse') sim.setTarget(xFromEvent(ev));
+    else drag = { x: xFromEvent(ev), t: sim.squad.target };
+    try { app.view.setPointerCapture(ev.pointerId); } catch (e) {}
+  });
+  app.view.addEventListener('pointermove', function (ev) {
+    if (state !== 'play') return;
+    if (ev.pointerType === 'mouse') sim.setTarget(xFromEvent(ev));
+    else if (drag) sim.setTarget(drag.t + (xFromEvent(ev) - drag.x) * 1.3);
+  });
+  function endDrag() { drag = null; }
+  window.addEventListener('pointerup', endDrag);
+  window.addEventListener('pointercancel', endDrag);
+  window.addEventListener('keydown', function (ev) {
+    keys[ev.key] = true;
+    if (state === 'play' && ev.key >= '1' && ev.key <= '4') { var pw = powList[parseInt(ev.key, 10) - 1]; if (pw) doPower(pw); }
+  });
+  window.addEventListener('keyup', function (ev) { keys[ev.key] = false; });
+
+  // ---------- effets issus de la sim ----------
+  function handleFx(list) {
+    for (var i = 0; i < list.length; i++) {
+      var f = list[i], wc;
+      if (f.k === 'shot') {
+        wc = WCOL[f.w] || 0xffffff;
+        var sx = f.sx, sy = f.sy - (TXo('sprites/soldier1') ? 14 + f.lv * 4 : 8), lw = f.lv === 3 ? 2.4 : f.lv === 2 ? 1.6 : 1;
+        if (f.pierce) { tracer(sx, sy, f.tx, TOP - 10, wc, 6 * lw, 0.14); }
+        else if (f.w === 'mortar') { tracer(sx, sy, f.tx, f.ty, wc, 3 * lw, 0.1); }
+        else { tracer(sx, sy, f.tx, f.ty, wc, (f.w === 'mg' ? 2 : 3) * lw, 0.08); }
+        if (f.pierce) projFx('proj_lance', sx, sy, f.tx, TOP - 10, 0.14, 62 * (0.8 + 0.2 * lw));
+        else if (f.w === 'mortar') projFx('proj_mortar', sx, sy, f.tx, f.ty, 0.2, 34);
+        else if (f.w === 'acid') projFx('proj_mortar', sx, sy, f.tx, f.ty, 0.2, 30, 0x8dff5a);
+        else projFx('proj_mg', sx, sy, f.tx, f.ty, 0.08, f.w === 'mg' ? 22 : 28 * (0.85 + 0.15 * lw));
+        emit(T.dot, sx, sy, 0, 0, 0.08, 1.4 * lw, 0.3, wc, true);
+        if (TXo('fx/muzzle')) fxPop('muzzle', sx, sy - 12 - 3 * lw, 18 + 6 * lw, 0.07, 0, 1.1, true, 0, 0.9);
+        if (f.pierce) fxPop('hit_lance', f.tx, f.ty, 34, 0.18, 0.1, 1.4, true, 20);
+        else if (f.w === 'mg' || f.w === 'base') fxPop('hit_mg', f.tx, f.ty, 20, 0.12, 0.06, 1.2, true, 20, 0.85);
+        else if (f.w === 'acid') { fxPop('acid_splash', f.tx, f.ty, 40, 0.3, 0.18, 1.3, true, 20); fxPop('acid_puddle', f.tx, f.ty, 46, 1.4, 0.2, 1.0, false, 30, 0.7); }
+      } else if (f.k === 'announce') {
+        var an = t('ann.' + f.kind);
+        if (an && an.indexOf('ann.') !== 0) {
+          var ap = an.split('|'), ax = LW * (f.lane + 0.5);
+          floatText(ap[0], ax, TOP + 52, C.gold || 0xffd24a, 20, 2.6, -6);
+          if (ap[1]) floatText(ap[1], ax, TOP + 76, 0xffffff, 14, 2.6, -6);
+        }
+      } else if (f.k === 'hit') {
+        if (f.m !== undefined && f.m !== 1 && performance.now() - hintAt > 1100) {
+          if (f.m <= 0.5) { hintAt = performance.now(); floatText(t('fx.resist'), f.x, f.y - 22, 0xb0a8c8, 13, 0.9); }
+          else if (f.m >= 2) { hintAt = performance.now(); floatText(t('fx.weak'), f.x, f.y - 22, 0x9dff7a, 13, 0.9); }
+        }
+        if (Math.random() < 0.6) emit(T.dot, f.x, f.y, (Math.random() - 0.5) * 120, (Math.random() - 0.5) * 120, 0.18, 0.8, 0.1, 0xffffff, true);
+        if (opts.nums && f.d > 0 && numCount < 9 && (f.d >= 20 || f.m >= 2 || Math.random() < 0.3)) {
+          var big = f.d >= 20 || f.m >= 2, ne = floatText(String(f.d), f.x + (Math.random() - 0.5) * 18, f.y - 12, f.m >= 2 ? 0x9dff7a : f.m <= 0.5 ? 0xb0a8c8 : big ? 0xffd24a : 0xffffff, big ? 16 : 12, 0.75, -56);
+          ne.num = true; numCount++;
+        }
+      } else if (f.k === 'die') {
+        burst(f.x, f.y, f.type === 'brute' ? 16 : f.type === 'brood' ? 12 : 6, colOfType(f.type), f.type === 'brute' ? 170 : 110, 0.35, f.type === 'brute' ? 1.1 : 0.7);
+        var red = f.type === 'runner' || f.type === 'brute' || f.type === 'brood' || f.type === 'titan', ssz = { mite: 16, swarm: 22, runner: 28, leaper: 26, cloner: 28, brood: 44, brute: 46, titan: 110 }[f.type] || 24;
+        fxPop(red ? 'splat_r' : 'splat_g', f.x, f.y, ssz, f.type === 'titan' ? 2.2 : 0.9, 0, 0.8, false, 30, 0.75);
+        if (f.type === 'brute') ringFx(f.x, f.y, 70, C.brute, 0.35);
+        // fantôme : le corps se fige en blanc, gonfle puis s'évanouit
+        var gtx = TXo('sprites/' + unitSpriteName({ type: f.type, r: f.r || 14, air: 0 }));
+        if (gtx && parts.length < 380) {
+          var gs = spr(gtx), gsc = (f.r || 14) * 3.1 / Math.max(gtx.width, gtx.height);
+          gs.x = f.x; gs.y = f.y; gs.tint = 0xffffff; gs.rotation = (Math.random() - 0.5) * 0.5; gs.scale.set(gsc);
+          parts.push({ s: gs, vx: (Math.random() - 0.5) * 30, vy: 55, life: 0.3, max: 0.3, a: gsc * 1.12, b: gsc * 0.55 });
+        }
+        if (f.type === 'brute' || f.type === 'brood') { fxPop('boom1', f.x, f.y, (f.r || 18) * 2.6, 0.14, 0, 1.2, true, 20, 0.7); shake = Math.min(14, shake + 2); }
+        if (f.type === 'titan') {
+          for (var tb = 0; tb < 6; tb++) fxPop(tb % 2 ? 'boom2' : 'boom1', f.x + (Math.random() - 0.5) * 120, f.y + (Math.random() - 0.5) * 90, 90 + Math.random() * 70, 0.3, tb * 0.12, 1.2, tb % 2 === 0, 20);
+          fxPop('shock', f.x, f.y, 300, 0.6, 0.1, 1.8, false, 20, 0.7); shake = Math.min(14, shake + 12);
+        }
+      } else if (f.k === 'boom') {
+        if (TXo('fx/boom1')) {
+          var bs = f.r * 2.3;
+          fxPop('boom1', f.x, f.y, bs * 0.8, 0.12, 0.2, 1.2, true, 20);
+          fxPop('boom2', f.x, f.y, bs, 0.3, 0.26, 1.15, false, 20);
+          fxPop('boom3', f.x, f.y, bs * 1.1, 0.5, 0.5, 1.1, false, 22, 0.85);
+          fxPop('shock', f.x, f.y, bs * 1.5, 0.35, 0.26, 1.6, false, 20, 0.6);
+        } else { ringFx(f.x, f.y, f.r * 1.15, C.mortar, 0.3); burst(f.x, f.y, 9, C.mortar, 150, 0.3, 0.9); }
+      } else if (f.k === 'break') {
+        // vestiges : caisse ouverte ou débris, qui glissent avec le défilement puis s'effacent
+        var vtx = TXo(f.kind === 'wall' ? 'sprites/debris' : 'sprites/crate_open');
+        if (vtx) emit(vtx, f.kind === 'wall' ? f.x : f.x - 22, f.y, 0, 0, 0.9, (f.kind === 'wall' ? 110 : f.heavy ? 84 : 60) / Math.max(vtx.width, vtx.height), (f.kind === 'wall' ? 110 : f.heavy ? 84 : 60) / Math.max(vtx.width, vtx.height) * 0.96, 0xffffff, false);
+        burst(f.x, f.y, 22, f.kind === 'wall' ? C.wall : C.gold, 220, 0.5, 1.1);
+        ringFx(f.x, f.y, 90, f.kind === 'wall' ? C.wall : C.gold, 0.4);
+      } else if (f.k === 'loot') {
+        var col = (f.col === 'add' || f.col === 'mult') ? C.squad : f.col === 'upg' ? C.gem : f.col === 'none' ? C.dim : (WCOL[f.col] || C.text);
+        floatText(t(f.key, { n: f.n, m: f.m, w: t('w.' + f.w) }), Math.max(70, Math.min(W - 70, f.x)), f.y - 20, col);
+      } else if (f.k === 'leak') {
+        shake = Math.min(14, shake + 5 * f.dmg); hurt = 1; buzz(f.dmg > 5 ? 120 : 40);
+        burst(f.x, BASE, 8, C.red, 160, 0.4, 1);
+      } else if (f.k === 'lost') {
+        if (f.kind === 'crate') floatText(t('fx.lost'), f.x, BASE - 40, C.dim);
+      } else if (f.k === 'merge') {
+        ringFx(f.x, f.y, 100, 0xffffff, 0.45);
+        burst(f.x, f.y, 14, C.squad, 170, 0.45, 1);
+        floatText(t('fx.merge'), f.x, f.y - 52, C.squad);
+      } else if (f.k === 'megaboom') {
+        flash(f.x, (TOP + BASE) / 2, LW - 8, BASE - TOP, C.mortar, 0.45, 0.35);
+        for (var q = 0; q < 9; q++) {
+          var qx = f.x + (Math.random() - 0.5) * 140, qy = TOP + 60 + Math.random() * (BASE - TOP - 120);
+          ringFx(qx, qy, 60 + Math.random() * 40, C.mortar, 0.3 + Math.random() * 0.3);
+          burst(qx, qy, 6, C.mortar, 160, 0.4, 1);
+        }
+        fxPop('mega', f.x, (TOP + BASE) / 2, 220, 0.45, 0, 1.3, true, 0);
+        shake = Math.min(14, shake + 8);
+      } else if (f.k === 'megabeam') {
+        flash(f.x, (TOP + BASE) / 2, 90, BASE - TOP, C.lance, 0.4, 0.5);
+        tracer(f.x, SQ_Y, f.x, TOP - 10, 0xffffff, 26, 0.3);
+        shake = Math.min(14, shake + 6);
+      } else if (f.k === 'megamg') {
+        ringFx(f.x, SQ_Y, 110, C.mg, 0.5);
+      } else if (f.k === 'megabreak') {
+        ringFx(f.x, f.y, 130, C.gem, 0.5); burst(f.x, f.y, 24, C.gem, 240, 0.5, 1.2);
+      } else if (f.k === 'blast') {
+        floatText(t('blast.' + f.id + '.name').toUpperCase(), Math.max(90, Math.min(W - 90, f.x)), BASE - 70 - M.BLAST_ORDER.indexOf(f.id) * 20, C.text);
+      } else if (f.k === 'split') {
+        ringFx(f.x, f.y, 36, C.cloner, 0.3); burst(f.x, f.y, 6, C.cloner, 90, 0.3, 0.8);
+      } else if (f.k === 'brood') {
+        ringFx(f.x, f.y, 90, C.brood, 0.4); burst(f.x, f.y, 16, C.brood, 190, 0.45, 1.1);
+        floatText(t('fx.brood'), f.x, f.y - 30, C.brood);
+      } else if (f.k === 'jump') {
+        burst(f.x, f.y, 5, C.leaper, 90, 0.25, 0.8);
+      } else if (f.k === 'weaponOn') {
+        ringFx(f.x, SQ_Y, 90, WCOL[f.id] || 0xffffff, 0.4);
+        floatText(t('w.' + f.id), Math.max(70, Math.min(W - 70, f.x)), BASE - 60, WCOL[f.id] || C.text);
+      } else if (f.k === 'empty') {
+        floatText(t('fx.empty'), W / 2, BASE - 90, C.dim);
+      }
+    }
+    list.length = 0;
+  }
+
+  // ---------- rendu ----------
+  function drawBg() {
+    gBg.clear();
+    var la = bgSpr ? 0.5 : 1;
+    for (var l = 0; l < 3; l++) {
+      var on = false;
+      gBg.beginFill(on ? C.laneOn : C.lane, la); gBg.drawRect(l * LW + 2, TOP - 6, LW - 4, BASE - TOP + 6); gBg.endFill();
+      if (on) { gBg.lineStyle(2, C.squad, 0.55); gBg.drawRect(l * LW + 3, TOP - 5, LW - 6, BASE - TOP + 4); gBg.lineStyle(0); }
+    }
+    gBg.beginFill(0x120b1b, bgSpr ? 0.55 : 1); gBg.drawRect(0, BASE, W, H - BASE); gBg.endFill();
+    gBg.beginFill(0x120b1b, bgSpr ? 0.55 : 1); gBg.drawRect(0, 0, W, TOP - 6); gBg.endFill();
+  }
+
+  function render(dt) {
+    if (!sim) return;
+    var j, u, id, o, v, sp;
+
+    if (lastLane === -1) { lastLane = 0; drawBg(); }
+
+    for (j = 0; j < 3; j++) tiles[j].tilePosition.y += 30 * dt;
+
+    // unités
+    var seen = {};
+    gBars.clear();
+    for (j = 0; j < sim.units.length; j++) {
+      u = sim.units[j]; seen[u.id] = 1;
+      sp = uSpr[u.id];
+      var rtx = TXo('sprites/' + unitSpriteName(u));
+      if (!sp) {
+        sp = new PIXI.Sprite(rtx || UTEX[u.type] || T.circle);
+        sp.anchor.set(0.5);
+        layUnits.addChild(sp); uSpr[u.id] = sp;
+      }
+      sp.x = u.x; sp.y = u.y;
+      var sc;
+      if (rtx) {
+        if (sp.texture !== rtx) sp.texture = rtx;
+        sc = u.r * 3.1 / Math.max(rtx.width, rtx.height) * (u.air > 0 ? 1.15 : 1);
+        sp.rotation = Math.sin(sim.t * 5 + u.phase) * 0.06;
+        sp.tint = u.flash > 0 ? 0xff9a9a : (u.pz ? 0x9dff7a : (u.elite ? 0xffc27a : 0xffffff));
+      } else {
+        sc = u.r / 16 * (u.type === 'brute' || u.type === 'titan' ? 1.0 : 1.05);
+        sp.tint = u.flash > 0 ? 0xffffff : (u.pz ? 0x9dff7a : colOfType(u.type));
+      }
+      if (u.type === 'brood') sc *= 1 + Math.sin(sim.t * 6 + u.phase) * 0.05 * (u.r / 14);
+      if (u.air > 0) { sc *= 1.3; sp.alpha = 0.8; } else sp.alpha = 1;
+      sp.scale.set(sc);
+      if (u.type === 'brute' || u.type === 'brood' || u.type === 'titan' || u.elite) {
+        var bw = u.type === 'titan' ? 110 : u.type === 'brood' ? 34 : 40, by = u.type === 'titan' ? u.y - u.r - 26 : u.type === 'brood' ? u.y - u.r - 8 : u.y - 32;
+        gBars.beginFill(0x000000, 0.6); gBars.drawRect(u.x - bw / 2, by, bw, 5); gBars.endFill();
+        gBars.beginFill(C.red); gBars.drawRect(u.x - bw / 2, by, bw * Math.max(0, u.hp / u.maxhp), 5); gBars.endFill();
+      }
+    }
+    for (id in uSpr) if (!seen[id]) { uSpr[id].destroy(); delete uSpr[id]; }
+
+    // murs et caisses
+    seen = {};
+    for (j = 0; j < sim.objs.length; j++) {
+      o = sim.objs[j]; seen[o.id] = 1;
+      v = oView[o.id];
+      if (!v) { v = oView[o.id] = makeObjView(o); }
+      v.c.y = o.y;
+      var hpc = Math.ceil(o.hp);
+      if (hpc !== v.last) { v.hp.text = String(Math.max(0, hpc)); v.last = hpc; }
+      v.c.alpha = o.flash > 0 ? 0.65 : 1;
+      if (v.sp) {
+        var st = o.hp / o.maxhp > 0.66 ? 1 : o.hp / o.maxhp > 0.33 ? 2 : 3;
+        if (st !== v.st) { var ntx = TXo('sprites/wall' + st); if (ntx) { v.sp.texture = ntx; v.sp.width = o.w + 14; v.sp.height = o.h + 18; } v.st = st; }
+      }
+      gBars.beginFill(0x000000, 0.55); gBars.drawRect(o.x - o.w / 2, o.y + o.h / 2 + 4, o.w, 5); gBars.endFill();
+      gBars.beginFill(o.kind === 'wall' ? C.wall : C.gold); gBars.drawRect(o.x - o.w / 2, o.y + o.h / 2 + 4, o.w * Math.max(0, o.hp / o.maxhp), 5); gBars.endFill();
+    }
+    for (id in oView) if (!seen[id]) { oView[id].c.destroy({ children: true }); delete oView[id]; }
+
+    // ligne de base
+    gBase.clear();
+    var ratio = sim.baseHp / sim.baseMax;
+    var bc = ratio > 0.5 ? 0x6ee7a8 : ratio > 0.25 ? C.gold : C.red;
+    gBase.beginFill(bc, 0.9); gBase.drawRect(0, BASE - 3, W, 6); gBase.endFill();
+    if (hurt > 0) { gBase.beginFill(C.red, 0.35 * hurt); gBase.drawRect(0, BASE - 40, W, 46); gBase.endFill(); hurt = Math.max(0, hurt - dt * 3); }
+
+    // escouade
+    var nsh = sim.shooters.length, minX = W, maxX = 0;
+    for (j = 0; j < nsh; j++) {
+      var shd = sim.shooters[j], ss = squadSprite(j), lv = LVS[shd.lvl];
+      var stx = TXo('sprites/soldier' + shd.lvl);
+      ss.b.visible = true; ss.b.x = shd.x; ss.b.y = shd.y;
+      if (stx) {
+        if (ss.b.texture !== stx) ss.b.texture = stx;
+        ss.b.scale.set(SOLD_H[shd.lvl] / stx.height * (shd.flash > 0 ? 1.08 : 1)); ss.b.tint = 0xffffff; ss.r.visible = false;
+      } else {
+        ss.b.scale.set(lv.s); ss.b.tint = shd.flash > 0 ? 0xffffff : lv.c;
+        ss.r.visible = lv.ring > 0;
+        if (lv.ring > 0) { ss.r.x = shd.x; ss.r.y = shd.y; ss.r.scale.set(lv.ring); ss.r.tint = 0xffffff; }
+      }
+      if (shd.x < minX) minX = shd.x; if (shd.x > maxX) maxX = shd.x;
+    }
+    for (j = nsh; j < squad.length; j++) { squad[j].b.visible = false; squad[j].r.visible = false; }
+    gBand.clear();
+    var bl = Math.max(0, minX - CFG.TOL), br = Math.min(W, maxX + CFG.TOL), ad = aimDecor(), ry = sim.rangeY, bh = BASE - ry;
+    if (ad) {
+      var ew = 18;
+      if (ad.fill) { ad.fill.x = bl; ad.fill.y = ry; ad.fill.width = br - bl; ad.fill.height = bh; ad.fill.alpha = 0.3; ad.fill.tilePosition.y -= 40 * dt; }
+      if (ad.l) { ad.l.alpha = 0.55; ad.r.alpha = 0.55; ad.l.x = bl; ad.l.y = ry; ad.l.width = ew; ad.l.height = bh; ad.l.tilePosition.y -= 40 * dt; ad.l.tileScale.set(ew / ad.l.texture.width); }
+      if (ad.r) { ad.r.x = br; ad.r.y = ry; ad.r.width = ew; ad.r.height = bh; ad.r.scale.x = -1; ad.r.tilePosition.y -= 40 * dt; ad.r.tileScale.set(ew / ad.r.texture.width); }
+      if (ad.cap) { ad.cap.alpha = 0.8; ad.cap.x = (bl + br) / 2; ad.cap.y = ry + 18; ad.cap.width = Math.max(60, br - bl); ad.cap.scale.y = ad.cap.scale.x; }
+      if (ad.base) { ad.base.x = (bl + br) / 2; ad.base.y = BASE + 24; ad.base.width = Math.max(70, br - bl + 10); ad.base.scale.y = ad.base.scale.x; }
+    } else {
+      gBand.beginFill(C.squad, 0.08); gBand.drawRect(bl, ry, br - bl, bh); gBand.endFill();
+      gBand.lineStyle(1, C.squad, 0.35); gBand.moveTo(bl, ry); gBand.lineTo(bl, BASE); gBand.moveTo(br, ry); gBand.lineTo(br, BASE);
+    }
+    // limite de portée : au-dessus, rien n'est atteignable
+    gBand.lineStyle(2, 0xffffff, 0.22);
+    for (var dx0 = 0; dx0 < W; dx0 += 18) { gBand.moveTo(dx0, ry); gBand.lineTo(dx0 + 9, ry); }
+
+    // effets de la sim
+    handleFx(sim.fx);
+    updateParts(dt);
+
+    // secousse
+    shake = Math.max(0, shake - dt * 30);
+    world.x = shake ? (Math.random() - 0.5) * shake : 0; world.y = shake ? (Math.random() - 0.5) * shake : 0;
+
+    // HUD
+    var waveNum = Math.max(1, sim.waveIdx + 1);
+    hNight.text = t('hud.night', { n: sim.night });
+    hWave.text = t('hud.wave', { a: waveNum, b: CFG.WAVES });
+    hKills.text = String(sim.kills);
+    rebuildChips(sim);
+    // étiquettes de couloir
+    var tags = ['', '', ''], tcol = [C.dim, C.dim, C.dim];
+    var nextW = sim.waveActive ? null : sim.plan[sim.waveIdx + 1];
+    if (sim.waveActive) { tags[sim.waveActive.lane] = t('hud.horde'); tcol[sim.waveActive.lane] = C.red; }
+    else if (nextW && Math.floor(sim.t * 3) % 2 === 0) { tags[nextW.lane] = t('hud.horde') + ' ▼'; tcol[nextW.lane] = C.red; }
+    for (j = 0; j < sim.pending.length; j++) {
+      var p = sim.pending[j];
+      if (p.at - sim.t < 2.5 && !tags[p.lane]) { tags[p.lane] = t('hud.crate') + ' ▼'; tcol[p.lane] = C.gold; }
+    }
+    for (j = 0; j < 3; j++) {
+      var cur = Math.floor(sim.squad.x / LW) === j;
+      laneLabels[j].tag.text = (cur ? '▪ ' : '') + (tags[j] || (j + 1)); laneLabels[j].tag.style.fill = tags[j] ? tcol[j] : (cur ? C.squad : C.dim);
+    }
+    // arme et munitions
+    var wd = WEAPONS[sim.weapon.id];
+    hWeapon.text = t('w.' + sim.weapon.id); hWeapon.style.fill = WCOL[sim.weapon.id];
+    hUp.text = t('hud.stats', { n: sim.nShooters, d: sim.dmgMul.toFixed(2), c: sim.rateMul.toFixed(2) });
+    var cp = sim.comp, parts2 = [];
+    if (cp.l3) parts2.push(cp.l3 + '×25'); if (cp.l2) parts2.push(cp.l2 + '×5'); if (cp.l1) parts2.push(cp.l1 + '×1');
+    hSq.text = (cp.l2 || cp.l3) ? parts2.join(' + ') : '';
+    hHp.text = t('hud.base', { a: Math.ceil(sim.baseHp), b: sim.baseMax });
+    gHud.clear();
+    if (sim.weapon.id !== 'base') {
+      gHud.beginFill(0x000000, 0.5); gHud.drawRect(10, H - 40, 160, 5); gHud.endFill();
+      gHud.beginFill(WCOL[sim.weapon.id]); gHud.drawRect(10, H - 40, 160 * Math.max(0, Math.min(1, sim.weapon.t / sim.weaponTime)), 5); gHud.endFill();
+    }
+    gHud.beginFill(0x000000, 0.5); gHud.drawRoundedRect(10, H - 17, W - 20, 10, 5); gHud.endFill();
+    gHud.beginFill(bc); gHud.drawRoundedRect(10, H - 17, (W - 20) * ratio, 10, 5); gHud.endFill();
+  }
+
+  // ---------- pause ----------
+  var pauseShown = false;
+  function showPause() { if (state !== 'play') return; state = 'pause'; setView('pause'); document.body.classList.remove('homeview'); $('pauseQuit').dataset.armed = ''; $('pauseQuit').textContent = t('pause.abandon'); }
+  function resumePlay() { if (state !== 'pause') return; state = 'play'; $('overlay').hidden = true; }
+  $('pauseBtn').addEventListener('click', showPause);
+  $('pauseResume').addEventListener('click', resumePlay);
+  $('pauseOpts').addEventListener('click', function () { openOptions('pause'); });
+  $('pauseQuit').addEventListener('click', function () {
+    var b = $('pauseQuit');
+    if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = t('pause.confirm'); setTimeout(function () { b.dataset.armed = ''; b.textContent = t('pause.abandon'); }, 3500); return; }
+    clearWorld(); sim = window.sim = null; showHome(false);
+  });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) showPause(); });
+  window.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' || ev.key === 'p' || ev.key === 'P') { if (state === 'play') showPause(); else if (state === 'pause' && $('overlay').dataset.view === 'pause') resumePlay(); } });
+
+  // ---------- tutoriel en jeu : conseils uniques, la partie se fige le temps de lire ----------
+  var TUT_KEY = 'creep.tut', tutSeen = {}, tipId = null;
+  try { tutSeen = JSON.parse(localStorage.getItem(TUT_KEY) || '{}') || {}; } catch (e) {}
+  function tip(id) {
+    if (tutSeen[id] || state !== 'play') return;
+    tutSeen[id] = 1; try { localStorage.setItem(TUT_KEY, JSON.stringify(tutSeen)); } catch (e) {}
+    $('coachT').textContent = t('tut.' + id + '.t'); $('coachP').textContent = t('tut.' + id + '.d'); $('coachOk').textContent = t('tut.ok');
+    $('coach').hidden = false; state = 'tip';
+  }
+  $('coachOk').addEventListener('click', function () { $('coach').hidden = true; if (state === 'tip') state = 'play'; });
+  var tutBase = 0;
+  function tutCheck() {
+    if (!sim || save.night > 6) return;
+    if (!tutSeen.move) { if (sim.t > 0.8) tip('move'); return; }
+    var i, o;
+    for (i = 0; i < sim.objs.length; i++) {
+      o = sim.objs[i]; if (o.dead || o.y < TOP + 20) continue;
+      if (o.kind === 'crate' && !tutSeen.crate) { tip('crate'); return; }
+      if (o.kind === 'wall' && !tutSeen.wall && tutSeen.crate) { tip('wall'); return; }
+    }
+    if (!tutSeen.power && sim.stockQ.length) { tip('power'); return; }
+    if (!tutSeen.base && sim.baseHp < sim.baseMax) tip('base');
+  }
+
+  // ---------- boucle ----------
+  var blastTick = 0;
+  drawBg();
+  app.ticker.add(function () {
+    var dt = Math.min(app.ticker.deltaMS / 1000, 0.05);
+    var pv = state === 'play' || state === 'tip'; if (pv === pauseShown) { /* inchangé */ } else { pauseShown = pv; $('pauseBtn').hidden = !pv; }
+    if (state === 'play' && sim) {
+      var kx = (keys.ArrowRight || keys.d ? 1 : 0) - (keys.ArrowLeft || keys.q || keys.a ? 1 : 0);
+      if (kx) sim.setTarget(sim.squad.target + kx * 900 * dt);
+      sim.step(dt);
+      render(dt);
+      tutCheck();
+      blastTick += dt; if (blastTick > 0.1) { blastTick = 0; updatePowers(false); }
+      if (sim.over) endRun();
+    } else if (sim) {
+      render(0);
+    } else {
+      for (var j = 0; j < 3; j++) tiles[j].tilePosition.y += 20 * dt;
+    }
+  });
+
+  // ---------- écrans ----------
+  $('playBtn').addEventListener('click', startRun);
+  $('menuTree').addEventListener('click', function () { showTree('menu'); });
+  $('resNext').addEventListener('click', startRun);
+  $('resTree').addEventListener('click', function () { showTree('result'); });
+  $('treeBack').addEventListener('click', function () { if (treeFrom === 'result') { setView('result'); document.body.classList.remove('homeview'); } else if (treeFrom === 'home') showHome(false); else showMenu(); });
+  $('resetBtn').addEventListener('click', function () {
+    var b = $('resetBtn');
+    if (b.dataset.armed === '1') { save = M.freshSave(); persist(); updateTags(); renderTree(); b.dataset.armed = ''; b.textContent = t('tree.erased'); return; }
+    b.dataset.armed = '1'; b.textContent = t('tree.confirm');
+    setTimeout(function () { if (b.dataset.armed === '1') { b.dataset.armed = ''; b.textContent = t('tree.reset'); } }, 3500);
+  });
+  function applyStatic() {
+    document.documentElement.lang = I.lang;
+    document.title = t('doc.title');
+    Array.prototype.forEach.call(document.querySelectorAll('[data-i18n]'), function (e) { e.textContent = t(e.getAttribute('data-i18n')); });
+    Array.prototype.forEach.call(document.querySelectorAll('img[data-ui]'), function (e) { e.src = window.assetUrl(e.getAttribute('data-ui')); });
+    $('langBtn').textContent = t('lang.name');
+    $('resTree').textContent = t('menu.arsenal');
+    updateTags(); chipKey = '';
+  }
+  $('langBtn').addEventListener('click', function () {
+    I.setLang(I.next()); applyStatic();
+    if (state === 'home') showHome(false); else if (state === 'menu') showMenu(); else if (state === 'win' || state === 'lose') { /* l'écran de résultat garde ses textes jusqu'à la prochaine partie */ }
+    if (!$('overlay').hidden && $('overlay').dataset.view === 'tree') renderTree();
+    if (sim && state === 'play') { powKey = ''; buildPowers(); updatePowers(true); }
+  });
+  applyStatic();
+  showHome(true);
+  window.__creep = { state: function () { return state; }, app: app, save: function () { return save; }, setSave: function (s) { save = s; persist(); updateTags(); } };
+})();
+
+}
+/*#SECTION boot*/
+(function boot() {
+  var started = false;
+  // Liste des images (assets/<clé>.webp). En version autonome, window.__ASSET_DATA les fournit en data-URI.
+  var LIST = ["bg/battle1", "bg/battle2", "bg/battle3", "bg/home", "fx/acid_puddle", "fx/acid_splash", "fx/aim_base", "fx/aim_cap", "fx/aim_edge", "fx/aim_fill", "fx/boom1", "fx/boom2", "fx/boom3", "fx/hit_lance", "fx/hit_mg", "fx/mega", "fx/muzzle", "fx/shock", "fx/splat_g", "fx/splat_r", "icons/add", "icons/box", "icons/breaker", "icons/dmg", "icons/dur", "icons/hp", "icons/lance", "icons/mega_burst", "icons/mega_lance", "icons/mega_mortar", "icons/mg", "icons/mortar", "icons/mult", "icons/points", "icons/rate", "icons/start", "rules/r1", "rules/r3", "rules/r9", "sprites/boss", "sprites/brood1", "sprites/brood2", "sprites/brood3", "sprites/brute", "sprites/brute2", "sprites/cloner", "sprites/cloner_split", "sprites/crate", "sprites/crate_acid", "sprites/crate_gold", "sprites/crate_lance", "sprites/crate_mg", "sprites/crate_mortar", "sprites/crate_open", "sprites/crate_vault", "sprites/debris", "sprites/egg", "sprites/leaper", "sprites/leaper_jump", "sprites/mite", "sprites/proj_lance", "sprites/proj_mg", "sprites/proj_mortar", "sprites/runner", "sprites/runner2", "sprites/soldier1", "sprites/soldier2", "sprites/soldier3", "sprites/soldier_leader", "sprites/swarm", "sprites/swarm2", "sprites/wall1", "sprites/wall2", "sprites/wall3", "ui/badge_l", "ui/badge_m", "ui/badge_s", "ui/bar_frame", "ui/bar_top", "ui/bar_top_big", "ui/btn1_d", "ui/btn1_n", "ui/btn1_p", "ui/btn2_d", "ui/btn2_n", "ui/btn2_p", "ui/btn3_d", "ui/btn3_n", "ui/btn3_p", "ui/btnsq_d", "ui/btnsq_n", "ui/btnsq_p", "ui/c_chk_off", "ui/c_chk_on", "ui/c_input", "ui/c_scroll", "ui/c_seg", "ui/c_slider", "ui/c_slider_p", "ui/c_tog_off", "ui/c_tog_on", "ui/card_common", "ui/card_epic", "ui/card_rare", "ui/chip_elite", "ui/chip_info", "ui/chip_small", "ui/chip_wave", "ui/divider", "ui/fill_green", "ui/fill_orange", "ui/fill_red", "ui/i_back", "ui/i_close", "ui/i_continue", "ui/i_erase", "ui/i_export", "ui/i_home", "ui/i_import", "ui/i_lang", "ui/i_music", "ui/i_options", "ui/i_pause", "ui/i_play", "ui/i_rules", "ui/i_sfx", "ui/i_share", "ui/i_vibe", "ui/logo_claw1", "ui/logo_claw2", "ui/logo_claw3", "ui/logo_plate", "ui/logo_word", "ui/panel_dialog", "ui/panel_full", "ui/panel_screen", "ui/shield_hp", "ui/slot_active", "ui/slot_cool", "ui/slot_empty", "ui/slot_ready"];
+  var DATA = window.__ASSET_DATA || {};
+  window.__IMG = {};
+  window.assetUrl = function (k) { return DATA[k] || ('assets/' + k + '.webp'); };
+  LIST.forEach(function (k) { if (k.indexOf('ui/') === 0 || k === 'bg/home') document.documentElement.style.setProperty('--u-' + k.replace(/^ui\//, '').replace('/', '_'), 'url("' + window.assetUrl(k) + '")'); });
+  function go() { if (started) return; started = true; startGame(); }
+  var fonts = document.fonts && document.fonts.load ? Promise.all([
+    document.fonts.load('600 16px "Chakra Petch"'), document.fonts.load('700 16px "Chakra Petch"')
+  ]) : Promise.resolve();
+  // si le navigateur refuse les images (file:// et WebGL), le jeu retombe sur des formes géométriques
+  var assets = Promise.all(LIST.map(function (k) {
+    return new Promise(function (res) {
+      var im = new Image();
+      im.onload = function () { window.__IMG[k] = im; res(); };
+      im.onerror = function () { res(); };
+      im.src = window.assetUrl(k);
+    });
+  })).then(function () {
+    var ks = Object.keys(window.__IMG);
+    if (!ks.length || DATA[ks[0]]) return;
+    try { var c = document.createElement('canvas'); c.width = c.height = 1; var x = c.getContext('2d'); x.drawImage(window.__IMG[ks[0]], 0, 0); x.getImageData(0, 0, 1, 1); }
+    catch (e) { window.__IMG = {}; }
+  });
+  Promise.race([Promise.all([fonts, assets]), new Promise(function (r) { setTimeout(r, 6000); })]).then(go, go);
+})();
+</script>
+</body>
+</html>

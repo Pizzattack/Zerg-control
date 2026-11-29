@@ -1,0 +1,31 @@
+name: Signaler un bug
+description: Quelque chose ne marche pas comme prévu
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: Ce qui se passe
+      description: Décrivez le problème et ce que vous attendiez.
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes:
+      label: Pour le reproduire
+      placeholder: "1. Nuit 12, ...\n2. ..."
+  - type: input
+    id: device
+    attributes:
+      label: Appareil et navigateur
+      placeholder: iPad Air, Safari 18 / app installée
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: Version du jeu
+      description: Visible en bas des Options.
+  - type: textarea
+    id: save
+    attributes:
+      label: Code de sauvegarde (facultatif)
+      description: Options → Copier le code. Aide beaucoup pour les problèmes d'équilibrage.

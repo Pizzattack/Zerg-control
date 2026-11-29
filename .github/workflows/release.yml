@@ -1,0 +1,31 @@
+name: Release
+
+# Créez une release en poussant une étiquette :  git tag v0.24.0 && git push origin v0.24.0
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node tools/smoke.js
+      - name: Fichiers de la release
+        run: |
+          python3 tools/make_pwa.py --version "${GITHUB_REF_NAME}"
+          python3 tools/make_standalone.py
+          zip -qr zerg-control-site-${GITHUB_REF_NAME}.zip index.html manifest.webmanifest sw.js version.json icons assets vendor
+          mv zerg-control-standalone.html zerg-control-standalone-${GITHUB_REF_NAME}.html
+      - uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            zerg-control-site-*.zip
+            zerg-control-standalone-*.html

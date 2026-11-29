@@ -1,0 +1,24 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches-ignore: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Test rapide (langues, images, PWA, simulation)
+        run: node tools/smoke.js
+      - name: Génération PWA (doit réussir)
+        run: python3 tools/make_pwa.py --version "ci-${GITHUB_SHA::7}"
+      - name: Génération du fichier unique (doit réussir)
+        run: python3 tools/make_standalone.py

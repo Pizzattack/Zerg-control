@@ -1,0 +1,14 @@
+name: Proposer une idée
+description: Nouvelle créature, arme, réglage, écran…
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: L'idée
+    validations: { required: true }
+  - type: textarea
+    id: why
+    attributes:
+      label: Pourquoi c'est utile
+      description: Quel problème de jeu cela résout (rythme, diversité, lisibilité…).

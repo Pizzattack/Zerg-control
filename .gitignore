@@ -1,0 +1,9 @@
+node_modules/
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/
+# fichier généré à la demande (python3 tools/make_standalone.py), publié via les releases
+zerg-control-standalone.html
+_site/

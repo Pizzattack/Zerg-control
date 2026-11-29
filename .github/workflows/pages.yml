@@ -1,0 +1,50 @@
+name: Déploiement GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Test rapide
+        run: node tools/smoke.js
+
+      - name: Tamponne la version (nouveau cache PWA = mise à jour proposée aux joueurs)
+        run: |
+          VERSION="v$(node -p "require('./package.json').version")-${GITHUB_SHA::7}"
+          python3 tools/make_pwa.py --version "$VERSION"
+
+      - name: Assemble le site
+        run: |
+          mkdir _site
+          cp -r index.html manifest.webmanifest sw.js version.json icons assets vendor .nojekyll _site/
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - id: deployment
+        uses: actions/deploy-pages@v4

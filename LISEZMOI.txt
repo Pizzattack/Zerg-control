@@ -1,0 +1,17 @@
+ZERG CONTROL - build v23
+
+STRUCTURE
+- index.html : LE fichier source unique (CSS, interface, langues fr/en, arbre permanent, moteur, rendu Pixi). Sections repérées par /*#SECTION nom*/.
+- assets/    : images WebP (qualité 80) : sprites/, icons/, bg/, fx/. Remplacer une image = écraser le .webp du même nom.
+- vendor/    : PixiJS 7.3.1 (repli hors ligne ; sinon chargé depuis cdnjs).
+- tools/     : outils Node d'équilibrage (lisent index.html) + make_standalone.py.
+
+JOUER
+- Servir le dossier : python3 -m http.server 8000 puis http://localhost:8000 (Chrome/Safari refusent les images locales avec WebGL en file://,
+  le jeu retombe alors sur des formes géométriques).
+- zerg-control-standalone.html : même jeu en un seul fichier, images intégrées (python3 tools/make_standalone.py le régénère).
+
+OUTILS (Node) : node tools/flaw.js 1,2,3 | C=4 MAXN=100 node tools/campaign.js | node tools/diag5.js 10
+
+PWA / GITHUB : voir README.md et docs/GITHUB_SETUP.md (publication sur GitHub Pages, installation sur iPhone / iPad, mises à jour).
+Après toute modification : python3 tools/sync_list.py (nouvelles images) puis python3 tools/make_pwa.py (cache hors ligne).

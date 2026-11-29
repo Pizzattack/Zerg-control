@@ -1,0 +1,16 @@
+{
+  "name": "zerg-control",
+  "version": "0.23.0",
+  "description": "Zerg Control : roguelike de défense à 3 couloirs, PWA jouable hors ligne sur mobile.",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "serve": "python3 -m http.server 8080",
+    "sync": "python3 tools/sync_list.py",
+    "pwa": "python3 tools/make_pwa.py",
+    "standalone": "python3 tools/make_standalone.py",
+    "test": "node tools/smoke.js",
+    "balance": "C=4 MAXN=100 node tools/campaign.js"
+  },
+  "engines": { "node": ">=18" }
+}
