@@ -4,70 +4,60 @@
 
 # Zerg Control
 
-**Roguelike de défense à 3 couloirs, pensé pour le mobile (iPhone / iPad), jouable hors ligne.**
-Placez votre escouade, fusionnez vos tireurs, détruisez les caisses d'armes et survivez à **100 nuits** de hordes d'insectes de plus en plus étranges (bondisseurs, couveuses, cloneurs, titans…).
+**A 3-lane roguelike tower-defence game, designed for mobile (iPhone / iPad) and playable offline.**
+Place your squad, merge your shooters, destroy supply crates and survive **100 nights** of increasingly strange insect hordes (leapers, brood mothers, cloners, titans…).
 
-> 🇬🇧 *Zerg Control is a mobile-first, 3-lane roguelike defence game: drag your squad between lanes, merge shooters, crack supply crates for weapons and survive 100 nights. It is a single-page PWA (works offline, installable). English UI included — see [English summary](#english-summary).*
-
-| Accueil | Combat | Arsenal | Règles | Options |
+| Home | Battle | Arsenal | Rules | Options |
 |---|---|---|---|---|
 | <img src="docs/screens/home.jpg" width="150"> | <img src="docs/screens/battle.jpg" width="150"> | <img src="docs/screens/arsenal.jpg" width="150"> | <img src="docs/screens/rules.jpg" width="150"> | <img src="docs/screens/options.jpg" width="150"> |
 
-## Jouer
+## Play
 
-- **En ligne :** `https://<votre-compte>.github.io/<nom-du-depot>/` (voir [docs/GITHUB_SETUP.md](docs/GITHUB_SETUP.md)).
-- **Sur iPhone / iPad :** ouvrez l'adresse dans Safari → bouton Partager → **Sur l'écran d'accueil**. Le jeu s'installe, fonctionne sans connexion et propose lui-même les mises à jour.
-- **Sur Android / Chrome :** menu ⋮ → **Installer l'application**.
-- **En local :** `python3 -m http.server 8080` (ou `npm run serve`) puis <http://localhost:8080>.
-- **Un seul fichier :** `python3 tools/make_standalone.py` produit `zerg-control-standalone.html` (images intégrées), pratique à envoyer ou à ouvrir sans serveur.
+- **Online:** `https://<your-account>.github.io/<repository-name>/` (see [docs/GITHUB_SETUP.md](docs/GITHUB_SETUP.md)).
+- **On iPhone / iPad:** open the address in Safari → Share button → **Add to Home Screen**. The game installs, works without a connection and offers updates by itself.
+- **On Android / Chrome:** ⋮ menu → **Install app**.
+- **Locally:** `python3 -m http.server 8080` (or `npm run serve`), then open <http://localhost:8080>.
+- **Single file:** `python3 tools/make_standalone.py` produces `zerg-control-standalone.html` (images embedded), handy to send around or to open without a server.
 
-## Comment ça marche
+## How it works
 
-- Glissez le doigt pour placer l'escouade dans un couloir : les tireurs tirent seuls.
-- 5 tireurs identiques fusionnent en un tireur de niveau supérieur.
-- Les **caisses** donnent des tireurs, des bonus ou des armes (mortier, mitrailleuse, lance, acide). Les **murs** bloquent les tirs, **mais protègent aussi la horde**. Les **coffres rouges** ont beaucoup de PV : parfois mieux vaut les ignorer.
-- Chaque arme est efficace contre certains monstres (message *FAIBLE* / *RÉSISTE*).
-- Entre les nuits : cartes de récompense, **arsenal permanent** (points) et bonus d'un seul combat.
-- Sauvegarde locale + **export / import** (feuille de partage iOS, copie de code) dans les Options.
+- Swipe to place the squad in a lane: the shooters fire on their own.
+- 5 identical shooters merge into one shooter of the next level.
+- **Crates** give shooters, bonuses or weapons (mortar, machine gun, spear, acid). **Walls** block your shots, **but also shield the horde**. **Red chests** have a lot of HP: sometimes it is better to ignore them.
+- Each weapon is effective against certain monsters (*WEAK* / *RESISTS* message).
+- Between nights: reward cards, a **permanent arsenal** (points) and one-battle bonuses.
+- Local save + **export / import** (iOS share sheet, code copy) in Options.
 
-Les règles complètes sont aussi dans le jeu (Accueil → Règles).
+The full rules are also available in the game (Home → Rules).
 
-## Contenu du dépôt
+## Repository contents
 
 ```
-index.html            tout le jeu : CSS, interface, langues fr/en, arbre permanent, moteur, rendu Pixi
-assets/               images WebP (sprites, icônes, fonds, effets, UI)
-icons/                icônes PWA, favicon, image de partage
-vendor/               PixiJS 7.3.1 (repli hors ligne)
-manifest.webmanifest  manifeste PWA
-sw.js, version.json   service worker et version (générés par tools/make_pwa.py)
-tools/                outils : équilibrage (Node), test rapide, génération PWA / standalone
-docs/                 documentation (GitHub, PWA, architecture, assets, sons)
-.github/              workflows (déploiement Pages, CI, releases) et modèles d'issues
+index.html            the whole game: CSS, interface, fr/en languages, permanent tree, engine, Pixi rendering
+assets/               WebP images (sprites, icons, backgrounds, effects, UI)
+icons/                PWA icons, favicon, share image
+vendor/               PixiJS 7.3.1 (offline fallback)
+manifest.webmanifest  PWA manifest
+sw.js, version.json   service worker and version (generated by tools/make_pwa.py)
+tools/                tools: balancing (Node), quick test, PWA / standalone generation
+docs/                 documentation (GitHub, PWA, architecture, assets, sounds)
+.github/              workflows (Pages deployment, CI, releases) and issue templates
 ```
 
-## Développer
+## Develop
 
 ```bash
-npm run serve        # serveur local (python)
-npm test             # test rapide : langues, images, PWA, simulation
-npm run pwa          # régénère sw.js + version.json (à faire avant de publier)
-npm run sync         # recalcule la liste d'images chargées au démarrage (après ajout d'un .webp)
-npm run balance      # campagne de bots d'équilibrage (lente)
+npm run serve        # local server (python)
+npm test             # quick test: languages, images, PWA, simulation
+npm run pwa          # regenerates sw.js + version.json (do this before publishing)
+npm run sync         # recomputes the list of images loaded at startup (after adding a .webp)
+npm run balance      # balancing bot campaign (slow)
 ```
 
-Voir [CONTRIBUTING.md](CONTRIBUTING.md) et [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-## Licence
+## License
 
-- **Code** : [MIT](LICENSE).
-- **Graphismes** (`assets/`, `icons/`) : créés avec des outils d'IA générative puis retravaillés ; **tous droits réservés** à l'auteur sauf mention contraire — voir [docs/ASSETS.md](docs/ASSETS.md).
-- PixiJS (`vendor/pixi.min.js`) : licence MIT, © Pixi.js contributors.
-
----
-
-## English summary
-
-Zerg Control is a single-file HTML5/PixiJS game (no build step). Drag the squad between three lanes, merge shooters (5 → next level), break supply crates for weapons, avoid being overrun for 100 nights. Walls block your shots but also shield the horde; vault crates are tough and often worth ignoring. Progress is stored in `localStorage` with export/import (iOS share sheet supported). It ships as an installable PWA: offline play, and an in-game banner when a new version is available.
-
-Run locally with `python3 -m http.server 8080`. Deploy to GitHub Pages by following [docs/GITHUB_SETUP.md](docs/GITHUB_SETUP.md) (French, step-by-step).
+- **Code:** [MIT](LICENSE).
+- **Graphics** (`assets/`, `icons/`): created with generative AI tools and then reworked; **all rights reserved** by the author unless otherwise stated — see [docs/ASSETS.md](docs/ASSETS.md).
+- PixiJS (`vendor/pixi.min.js`): MIT license, © Pixi.js contributors.
